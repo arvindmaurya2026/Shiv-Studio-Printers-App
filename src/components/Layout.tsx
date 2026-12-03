@@ -17,7 +17,9 @@ import {
   Printer,
   Phone,
   MapPin,
-  FileText
+  FileText,
+  Package,
+  FileCheck2
 } from 'lucide-react';
 import { BusinessSettings } from '../types';
 
@@ -49,6 +51,8 @@ export default function Layout({
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'customers', label: 'Customers (CRM)', icon: Users },
+    { id: 'quotations', label: 'Quotations', icon: FileCheck2 },
+    { id: 'packages', label: 'Packages', icon: Package },
     { id: 'orders', label: 'Orders & Booking', icon: ShoppingCart },
     { id: 'invoices', label: 'Invoices', icon: FileText },
     { id: 'expenses', label: 'Expense Tracker', icon: ReceiptIndianRupee },

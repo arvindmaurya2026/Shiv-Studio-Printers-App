@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
-import { Customer, Order, Expense, BusinessSettings, Invoice } from './types';
+import { Customer, Order, Expense, BusinessSettings, Invoice, StudioPackage, Quotation, PaymentRecord } from './types';
 import { 
   getCustomers, 
   getOrders, 
   getExpenses, 
   getBusinessSettings, 
   getInvoices,
+  getPackages,
+  getQuotations,
+  getPayments,
   checkAndSeedDatabase,
   DEFAULT_SETTINGS
 } from './dbService';
@@ -24,8 +27,11 @@ import ExpenseTracker from './components/ExpenseTracker';
 import Reports from './components/Reports';
 import SettingsPage from './components/SettingsPage';
 import InvoicePrint from './components/InvoicePrint';
+import PackageManager from './components/PackageManager';
+import QuotationList from './components/QuotationList';
+import PaymentCollection from './components/PaymentCollection';
 
-import { Camera, Printer, Sparkles, Loader2 } from 'lucide-react';
+import { Camera, Printer, Sparkles, Loader2, ShoppingCart, Wallet } from 'lucide-react';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -37,6 +43,9 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [packages, setPackages] = useState<StudioPackage[]>([]);
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
 
   // App Navigation States
@@ -47,6 +56,9 @@ export default function App() {
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [viewingInvoice, setViewingInvoice] = useState<Order | null>(null);
+  const [pendingPackageQuote, setPendingPackageQuote] = useState<{ pkg: StudioPackage; customize: boolean } | null>(null);
+  const [ordersSubTab, setOrdersSubTab] = useState<'list' | 'payments'>('list');
+  const [pendingPaymentOrder, setPendingPaymentOrder] = useState<Order | null>(null);
 
   // 1. Firebase Authentication Listener
   useEffect(() => {
@@ -66,12 +78,24 @@ export default function App() {
       await checkAndSeedDatabase();
 
       // Parallel data fetching
-      const [fetchedCustomers, fetchedOrders, fetchedExpenses, fetchedSettings, fetchedInvoices] = await Promise.all([
+      const [
+        fetchedCustomers,
+        fetchedOrders,
+        fetchedExpenses,
+        fetchedSettings,
+        fetchedInvoices,
+        fetchedPackages,
+        fetchedQuotations,
+        fetchedPayments
+      ] = await Promise.all([
         getCustomers(),
         getOrders(),
         getExpenses(),
         getBusinessSettings(),
-        getInvoices()
+        getInvoices(),
+        getPackages(),
+        getQuotations(),
+        getPayments()
       ]);
 
       setCustomers(fetchedCustomers);
@@ -79,6 +103,9 @@ export default function App() {
       setExpenses(fetchedExpenses);
       setSettings(fetchedSettings);
       setInvoices(fetchedInvoices);
+      setPackages(fetchedPackages);
+      setQuotations(fetchedQuotations);
+      setPayments(fetchedPayments);
     } catch (e) {
       console.error('Error fetching data: ', e);
     } finally {
@@ -148,6 +175,8 @@ export default function App() {
         setShowOrderForm(false);
         setEditingOrder(null);
         setViewingInvoice(null);
+        setOrdersSubTab('list');
+        setPendingPaymentOrder(null);
       }} 
       darkMode={darkMode} 
       setDarkMode={setDarkMode}
@@ -221,8 +250,43 @@ export default function App() {
             />
           )}
 
-          {/* Display general list when form is closed */}
+          {/* Sub-navigation inside Orders & Booking */}
           {!showOrderForm && !viewingInvoice && (
+            <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-1.5 rounded-2xl w-fit">
+              <button
+                id="orders-subtab-list"
+                type="button"
+                onClick={() => {
+                  setOrdersSubTab('list');
+                  setPendingPaymentOrder(null);
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                  ordersSubTab === 'list'
+                    ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <ShoppingCart className="h-4 w-4" />
+                <span>Orders &amp; Bookings</span>
+              </button>
+              <button
+                id="orders-subtab-payments"
+                type="button"
+                onClick={() => setOrdersSubTab('payments')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                  ordersSubTab === 'payments'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Wallet className="h-4 w-4" />
+                <span>Payment Collect</span>
+              </button>
+            </div>
+          )}
+
+          {/* Display general list when form is closed */}
+          {!showOrderForm && !viewingInvoice && ordersSubTab === 'list' && (
             <OrderList 
               orders={orders}
               onNewOrder={() => {
@@ -236,7 +300,25 @@ export default function App() {
               onSelectInvoice={(order) => {
                 setViewingInvoice(order);
               }}
+              onCollectPayment={(order) => {
+                setPendingPaymentOrder(order);
+                setOrdersSubTab('payments');
+              }}
               onRefresh={fetchAllData}
+            />
+          )}
+
+          {/* Payment Collect embedded inside Orders & Booking */}
+          {!showOrderForm && !viewingInvoice && ordersSubTab === 'payments' && (
+            <PaymentCollection
+              payments={payments}
+              customers={customers}
+              invoices={invoices}
+              orders={orders}
+              settings={settings}
+              onRefresh={fetchAllData}
+              initialOrderSelection={pendingPaymentOrder}
+              onClearInitialOrder={() => setPendingPaymentOrder(null)}
             />
           )}
 
@@ -251,6 +333,32 @@ export default function App() {
           orders={orders}
           settings={settings}
           onRefresh={fetchAllData}
+        />
+      )}
+
+      {/* NEW: PACKAGES VIEW */}
+      {activeTab === 'packages' && (
+        <PackageManager
+          packages={packages}
+          settings={settings}
+          onRefresh={fetchAllData}
+          onUseInQuotation={(pkg, customize) => {
+            setPendingPackageQuote({ pkg, customize });
+            setActiveTab('quotations');
+          }}
+        />
+      )}
+
+      {/* NEW: QUOTATIONS VIEW */}
+      {activeTab === 'quotations' && (
+        <QuotationList
+          quotations={quotations}
+          customers={customers}
+          packages={packages}
+          settings={settings}
+          onRefresh={fetchAllData}
+          initialPackageSelection={pendingPackageQuote}
+          onClearInitialPackage={() => setPendingPackageQuote(null)}
         />
       )}
 

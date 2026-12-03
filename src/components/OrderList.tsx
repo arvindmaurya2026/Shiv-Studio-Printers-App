@@ -12,7 +12,8 @@ import {
   Calendar,
   IndianRupee,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Wallet
 } from 'lucide-react';
 import { Order, OrderStatus, OrderCategory } from '../types';
 import { deleteOrder, updateOrder } from '../dbService';
@@ -22,6 +23,7 @@ interface OrderListProps {
   onNewOrder: () => void;
   onEditOrder: (order: Order) => void;
   onSelectInvoice: (order: Order) => void;
+  onCollectPayment?: (order: Order) => void;
   onRefresh: () => void;
 }
 
@@ -30,6 +32,7 @@ export default function OrderList({
   onNewOrder, 
   onEditOrder, 
   onSelectInvoice,
+  onCollectPayment,
   onRefresh 
 }: OrderListProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -262,6 +265,16 @@ export default function OrderList({
 
                       {/* 7. Action items */}
                       <td className="py-3.5 px-4 text-right space-x-1" onClick={(e) => e.stopPropagation()}>
+                        {onCollectPayment && (
+                          <button
+                            id={`collect-payment-btn-${ord.id}`}
+                            onClick={() => onCollectPayment(ord)}
+                            className="p-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors border border-emerald-500/20 inline-flex items-center cursor-pointer"
+                            title="Collect Payment"
+                          >
+                            <Wallet className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         <button
                           id={`invoice-btn-${ord.id}`}
                           onClick={() => onSelectInvoice(ord)}

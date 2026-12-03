@@ -10,10 +10,12 @@ import {
   Save, 
   BadgeCheck, 
   HelpCircle,
-  Building
+  Building,
+  Download,
+  ShieldCheck
 } from 'lucide-react';
 import { BusinessSettings } from '../types';
-import { updateBusinessSettings, DEFAULT_SETTINGS } from '../dbService';
+import { updateBusinessSettings, DEFAULT_SETTINGS, exportFullDatabaseBackup } from '../dbService';
 
 interface SettingsPageProps {
   settings: BusinessSettings;
@@ -22,6 +24,7 @@ interface SettingsPageProps {
 
 export default function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
   const [loading, setLoading] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +112,28 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
       setError('Failed to update business settings: ' + err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadBackup = async () => {
+    setBackingUp(true);
+    setError(null);
+    try {
+      const backupData = await exportFullDatabaseBackup();
+      const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `ShivStudio_Backup_${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setMessage('Full database backup JSON downloaded safely!');
+    } catch (err: any) {
+      setError('Failed to export backup: ' + err.message);
+    } finally {
+      setBackingUp(false);
     }
   };
 
@@ -355,7 +380,28 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
         <div className="bg-slate-100 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-slate-850 p-5 rounded-2xl text-center text-xs text-slate-500 font-semibold space-y-1.5 transition-colors">
           <BadgeCheck className="h-9 w-9 text-indigo-500 mx-auto" />
           <p className="text-slate-700 dark:text-slate-300 font-black uppercase">Invoice Compliance</p>
-          <p>The details provided here (Address, Mobile, UPI ID, terms, and custom logos) are automatically pulled to compile the beautiful printable A4 invoices generated inside the Orders panel.</p>
+          <p>The details provided here (Address, Mobile, UPI ID, terms, and custom logos) are automatically pulled to compile the beautiful printable A4 invoices, quotations, and payment receipts.</p>
+        </div>
+
+        {/* Data Backup & Protection Card */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl text-xs font-semibold space-y-3 transition-colors">
+          <div className="flex items-center gap-2 text-slate-800 dark:text-white">
+            <ShieldCheck className="h-5 w-5 text-emerald-500" />
+            <h4 className="font-extrabold uppercase tracking-wider">Data Backup &amp; Protection</h4>
+          </div>
+          <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+            Download a complete snapshot of your Customers, Orders, Invoices, Quotations, Packages, Payments, Expenses &amp; Settings anytime.
+          </p>
+          <button
+            id="download-full-backup-btn"
+            type="button"
+            onClick={handleDownloadBackup}
+            disabled={backingUp}
+            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl cursor-pointer disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            <span>{backingUp ? 'Preparing Backup...' : 'Download Full Backup (JSON)'}</span>
+          </button>
         </div>
 
       </div>

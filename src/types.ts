@@ -27,6 +27,8 @@ export interface Order {
   balancePayment: number;
   status: OrderStatus;
   notes?: string;
+  sourceQuotationId?: string;
+  sourceQuotationNo?: string;
   createdAt: string;
 }
 
@@ -69,3 +71,94 @@ export interface Invoice {
   createdAt: string;
   status: 'Paid' | 'Unpaid' | 'Partially Paid';
 }
+
+export type PackageStatus = 'Active' | 'Inactive';
+
+export interface PackageServiceItem {
+  id: string;
+  serviceName: string;
+  description: string;
+  quantity: number;
+  price: number;
+}
+
+export interface StudioPackage {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  price: number;
+  includedServices: PackageServiceItem[];
+  includedDeliverables: string;
+  validity: string;
+  termsAndConditions: string;
+  status: PackageStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type QuotationStatus = 'Draft' | 'Sent' | 'Accepted' | 'Rejected' | 'Expired';
+
+export interface QuotationItem {
+  id: string;
+  serviceName: string;
+  description: string;
+  quantity: number;
+  price: number;
+  total: number;
+}
+
+export interface Quotation {
+  id: string;
+  quotationNo: string;
+  customerId: string;
+  customerName: string;
+  customerMobile: string;
+  customerAddress?: string;
+  quotationDate: string;
+  validUntil: string;
+  status: QuotationStatus;
+  sourceType: 'package' | 'custom' | 'manual';
+  sourcePackageId?: string;
+  packageName?: string;
+  isCustomPackage: boolean;
+  includedDeliverables?: string;
+  items: QuotationItem[];
+  subtotal: number;
+  discount: number;
+  finalAmount: number;
+  advanceAmount: number;
+  remainingBalance: number;
+  termsAndConditions: string;
+  notes?: string;
+  linkedOrderId?: string;
+  linkedOrderDocId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Card' | 'Other';
+
+export interface PaymentRecord {
+  id: string;
+  receiptNo: string;
+  customerId: string;
+  customerName: string;
+  customerMobile: string;
+  customerAddress?: string;
+  referenceType: 'invoice' | 'order';
+  invoiceId?: string;
+  invoiceNo?: string;
+  orderId?: string;
+  orderDocId?: string;
+  totalAmount: number;
+  previouslyReceived: number;
+  paymentAmount: number;
+  remainingBalance: number;
+  paymentDate: string;
+  paymentMode: PaymentMode;
+  transactionRef: string;
+  notes: string;
+  createdAt: string;
+}
+
