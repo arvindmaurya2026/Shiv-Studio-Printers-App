@@ -228,6 +228,7 @@ export default function App() {
           {showOrderForm && (
             <OrderForm 
               customers={customers}
+              packages={packages}
               editingOrder={editingOrder}
               onClose={() => {
                 setShowOrderForm(false);

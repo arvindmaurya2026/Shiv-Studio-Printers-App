@@ -29,6 +29,11 @@ export interface Order {
   notes?: string;
   sourceQuotationId?: string;
   sourceQuotationNo?: string;
+  packageId?: string;
+  packageName?: string;
+  packagePrice?: number;
+  packageServices?: PackageServiceItem[];
+  packageDeliverables?: string;
   createdAt: string;
 }
 

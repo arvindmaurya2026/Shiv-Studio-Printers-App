@@ -345,18 +345,18 @@ export async function addOrder(order: Omit<Order, 'id' | 'orderId' | 'createdAt'
   }
   const orderId = `SHIV-${nextNum}`;
 
-  const newOrder = {
+  const newOrder = stripUndefined({
     ...order,
     orderId,
     createdAt: new Date().toISOString()
-  };
+  });
   const docRef = await addDoc(colRef, newOrder);
   return { id: docRef.id, ...newOrder } as Order;
 }
 
 export async function updateOrder(id: string, order: Partial<Order>): Promise<void> {
   const docRef = doc(db, 'orders', id);
-  await updateDoc(docRef, order);
+  await updateDoc(docRef, stripUndefined(order));
 }
 
 export async function deleteOrder(id: string): Promise<void> {

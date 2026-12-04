@@ -10,13 +10,18 @@ import {
   Calendar, 
   UserPlus,
   PlusCircle,
-  FileText
+  FileText,
+  Package as PackageIcon,
+  Plus,
+  Trash2,
+  RefreshCw
 } from 'lucide-react';
-import { Customer, Order, OrderCategory, OrderStatus } from '../types';
+import { Customer, Order, OrderCategory, OrderStatus, StudioPackage, PackageServiceItem } from '../types';
 import { addOrder, updateOrder } from '../dbService';
 
 interface OrderFormProps {
   customers: Customer[];
+  packages?: StudioPackage[];
   editingOrder: Order | null;
   onClose: () => void;
   onRefresh: () => void;
@@ -43,6 +48,7 @@ const PRINTING_SERVICES = [
 
 export default function OrderForm({ 
   customers, 
+  packages = [],
   editingOrder, 
   onClose, 
   onRefresh,
@@ -63,6 +69,33 @@ export default function OrderForm({
   const [status, setStatus] = useState<OrderStatus>('Pending');
   const [notes, setNotes] = useState('');
 
+  // Optional Package Selection Snapshot State
+  const [selectedPackageId, setSelectedPackageId] = useState('');
+  const [packageName, setPackageName] = useState('');
+  const [packagePrice, setPackagePrice] = useState<number>(0);
+  const [packageServices, setPackageServices] = useState<PackageServiceItem[]>([]);
+  const [packageDeliverables, setPackageDeliverables] = useState('');
+
+  const activePackages = packages.filter(p => p.status === 'Active');
+
+  const formatPackageSpecs = (
+    pkgName: string,
+    srvList: PackageServiceItem[],
+    deliverables: string
+  ) => {
+    const servicesText = srvList
+      .filter(s => s.serviceName.trim() !== '')
+      .map(s => `${s.serviceName} (Qty: ${s.quantity}${s.price ? ` × ₹${s.price.toLocaleString('en-IN')}` : ''})`)
+      .join(', ');
+    return [
+      pkgName ? `Package: ${pkgName}` : '',
+      servicesText ? `Services: ${servicesText}` : '',
+      deliverables ? `Deliverables: ${deliverables}` : ''
+    ]
+      .filter(Boolean)
+      .join(' | ');
+  };
+
   // Hydrate fields if editing
   useEffect(() => {
     if (editingOrder) {
@@ -76,6 +109,14 @@ export default function OrderForm({
       setAdvancePayment(editingOrder.advancePayment);
       setStatus(editingOrder.status);
       setNotes(editingOrder.notes || '');
+      // Preserve saved package snapshot rather than re-reading live package catalog
+      setSelectedPackageId(editingOrder.packageId || '');
+      setPackageName(editingOrder.packageName || '');
+      setPackagePrice(editingOrder.packagePrice ?? 0);
+      setPackageServices(
+        editingOrder.packageServices ? editingOrder.packageServices.map(s => ({ ...s })) : []
+      );
+      setPackageDeliverables(editingOrder.packageDeliverables || '');
     } else {
       // Set default service type
       setServiceType(STUDIO_SERVICES[0]);
@@ -83,6 +124,11 @@ export default function OrderForm({
       const defDelivery = new Date();
       defDelivery.setDate(defDelivery.getDate() + 5);
       setDeliveryDate(defDelivery.toISOString().split('T')[0]);
+      setSelectedPackageId('');
+      setPackageName('');
+      setPackagePrice(0);
+      setPackageServices([]);
+      setPackageDeliverables('');
     }
   }, [editingOrder]);
 
@@ -94,6 +140,122 @@ export default function OrderForm({
     } else {
       setServiceType(PRINTING_SERVICES[0]);
     }
+  };
+
+  const handlePackageSelect = (pkgId: string) => {
+    setSelectedPackageId(pkgId);
+    if (!pkgId) {
+      setPackageName('');
+      setPackagePrice(0);
+      setPackageServices([]);
+      setPackageDeliverables('');
+      return;
+    }
+
+    const pkg = packages.find(p => p.id === pkgId);
+    if (!pkg) return;
+
+    const clonedServices: PackageServiceItem[] =
+      pkg.includedServices && pkg.includedServices.length > 0
+        ? pkg.includedServices.map((s, idx) => ({
+            id: s.id || `ord_srv_${Date.now()}_${idx}`,
+            serviceName: s.serviceName,
+            description: s.description || '',
+            quantity: Math.max(1, Number(s.quantity) || 1),
+            price: Math.max(0, Number(s.price) || 0)
+          }))
+        : [
+            {
+              id: `ord_srv_${Date.now()}_0`,
+              serviceName: pkg.name,
+              description: pkg.description || '',
+              quantity: 1,
+              price: Math.max(0, Number(pkg.price) || 0)
+            }
+          ];
+
+    const servicesTotal = clonedServices.reduce(
+      (sum, s) => sum + (Number(s.quantity) || 1) * (Number(s.price) || 0),
+      0
+    );
+    const resolvedPrice = pkg.price > 0 ? pkg.price : servicesTotal;
+    const deliverables = pkg.includedDeliverables || '';
+
+    setPackageName(pkg.name);
+    setPackagePrice(resolvedPrice);
+    setPackageServices(clonedServices);
+    setPackageDeliverables(deliverables);
+    setCategory('studio');
+
+    // Match closest studio service category button without restricting manual override
+    const haystack = `${pkg.name} ${pkg.category}`.toLowerCase();
+    if (haystack.includes('pre-wedding') || haystack.includes('pre wedding')) {
+      setServiceType('Pre-Wedding');
+    } else if (haystack.includes('birthday')) {
+      setServiceType('Birthday Events');
+    } else if (haystack.includes('album')) {
+      setServiceType('Album Orders');
+    } else if (haystack.includes('frame')) {
+      setServiceType('Photo Frame Orders');
+    } else if (haystack.includes('wedding')) {
+      setServiceType('Wedding Photography');
+    } else if (!STUDIO_SERVICES.includes(serviceType)) {
+      setServiceType(STUDIO_SERVICES[0]);
+    }
+
+    setTotalAmount(resolvedPrice);
+    setDetails(formatPackageSpecs(pkg.name, clonedServices, deliverables));
+  };
+
+  const handlePackageServiceChange = (
+    idx: number,
+    field: 'serviceName' | 'description' | 'quantity' | 'price',
+    value: string | number
+  ) => {
+    const updatedList = packageServices.map((srv, i) => {
+      if (i !== idx) return srv;
+      if (field === 'quantity') {
+        return { ...srv, quantity: Math.max(1, Number(value) || 1) };
+      }
+      if (field === 'price') {
+        return { ...srv, price: Math.max(0, Number(value) || 0) };
+      }
+      return { ...srv, [field]: String(value) };
+    });
+    setPackageServices(updatedList);
+
+    if (field === 'quantity' || field === 'price') {
+      const recalculated = updatedList.reduce(
+        (sum, s) => sum + (Number(s.quantity) || 1) * (Number(s.price) || 0),
+        0
+      );
+      setPackagePrice(recalculated);
+      setTotalAmount(recalculated);
+    }
+  };
+
+  const addPackageServiceRow = () => {
+    setPackageServices(prev => [
+      ...prev,
+      {
+        id: `ord_srv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        serviceName: '',
+        description: '',
+        quantity: 1,
+        price: 0
+      }
+    ]);
+  };
+
+  const removePackageServiceRow = (idx: number) => {
+    const updatedList = packageServices.filter((_, i) => i !== idx);
+    setPackageServices(updatedList);
+    const recalculated = updatedList.reduce(
+      (sum, s) => sum + (Number(s.quantity) || 1) * (Number(s.price) || 0),
+      0
+    );
+    setPackagePrice(recalculated);
+    setTotalAmount(recalculated);
   };
 
   const balancePayment = Math.max(0, totalAmount - advancePayment);
@@ -126,7 +288,10 @@ export default function OrderForm({
       return;
     }
 
-    const orderData = {
+    const cleanedServices = packageServices.filter(s => s.serviceName.trim() !== '');
+    const hasPackageData = Boolean(selectedPackageId || packageName.trim() || cleanedServices.length > 0);
+
+    const orderData: Omit<Order, 'id' | 'orderId' | 'createdAt'> = {
       customerId: selectedCustomerId,
       customerName: selectedCust.name,
       customerMobile: selectedCust.mobile,
@@ -140,7 +305,24 @@ export default function OrderForm({
       advancePayment,
       balancePayment,
       status,
-      notes
+      notes,
+      ...(hasPackageData
+        ? {
+            packageId: selectedPackageId || undefined,
+            packageName: packageName.trim(),
+            packagePrice: Number(packagePrice) || totalAmount,
+            packageServices: cleanedServices,
+            packageDeliverables: packageDeliverables.trim()
+          }
+        : editingOrder && (editingOrder.packageId || editingOrder.packageName)
+        ? {
+            packageId: '',
+            packageName: '',
+            packagePrice: 0,
+            packageServices: [],
+            packageDeliverables: ''
+          }
+        : {})
     };
 
     try {
@@ -223,6 +405,167 @@ export default function OrderForm({
               ▼
             </div>
           </div>
+        </div>
+
+        {/* 1b. Optional Package Selection */}
+        <div className="space-y-3 bg-slate-50/70 dark:bg-slate-850/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs uppercase font-extrabold tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+              <PackageIcon className="h-4.5 w-4.5 text-amber-500" />
+              <span>Select Studio Package (Optional)</span>
+            </h3>
+            <span className="text-[10px] font-bold text-slate-400">
+              Leave blank for manual entry
+            </span>
+          </div>
+
+          <div className="relative">
+            <select
+              id="form-package-select"
+              value={selectedPackageId}
+              onChange={(e) => handlePackageSelect(e.target.value)}
+              className="w-full p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white appearance-none cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="">-- No Package (Manual Entry) --</option>
+              {selectedPackageId && !activePackages.some(p => p.id === selectedPackageId) && (
+                <option value={selectedPackageId}>
+                  {packageName || 'Saved Package'} — ₹{(packagePrice || totalAmount).toLocaleString('en-IN')} (Saved)
+                </option>
+              )}
+              {activePackages.map(pkg => (
+                <option key={pkg.id} value={pkg.id}>
+                  {pkg.name} ({pkg.category}) — ₹{pkg.price.toLocaleString('en-IN')}
+                </option>
+              ))}
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-400">
+              ▼
+            </div>
+          </div>
+
+          {(selectedPackageId || packageName || packageServices.length > 0) && (
+            <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Package Name (Editable)
+                  </label>
+                  <input
+                    id="form-package-name"
+                    type="text"
+                    value={packageName}
+                    onChange={(e) => setPackageName(e.target.value)}
+                    placeholder="Package name for this booking"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Package Price (₹)
+                  </label>
+                  <input
+                    id="form-package-price"
+                    type="number"
+                    min={0}
+                    value={packagePrice || ''}
+                    onChange={(e) => {
+                      const val = Math.max(0, parseFloat(e.target.value) || 0);
+                      setPackagePrice(val);
+                      setTotalAmount(val);
+                    }}
+                    placeholder="₹0"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                  Package Deliverables (Editable)
+                </label>
+                <input
+                  id="form-package-deliverables"
+                  type="text"
+                  value={packageDeliverables}
+                  onChange={(e) => setPackageDeliverables(e.target.value)}
+                  placeholder="e.g. Album, Pen Drive, Framed Portraits..."
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase font-extrabold text-slate-500 dark:text-slate-400">
+                    Included Package Services (Editable)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDetails(formatPackageSpecs(packageName, packageServices, packageDeliverables))}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>Sync to Specifications</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={addPackageServiceRow}
+                      className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Add Service</span>
+                    </button>
+                  </div>
+                </div>
+
+                {packageServices.map((srv, idx) => (
+                  <div
+                    key={srv.id || idx}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800"
+                  >
+                    <input
+                      type="text"
+                      placeholder="Service Name"
+                      value={srv.serviceName}
+                      onChange={(e) => handlePackageServiceChange(idx, 'serviceName', e.target.value)}
+                      className="sm:col-span-4 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Description"
+                      value={srv.description}
+                      onChange={(e) => handlePackageServiceChange(idx, 'description', e.target.value)}
+                      className="sm:col-span-4 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      placeholder="Qty"
+                      value={srv.quantity}
+                      onChange={(e) => handlePackageServiceChange(idx, 'quantity', e.target.value)}
+                      className="sm:col-span-1 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-center dark:text-white"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Price"
+                      value={srv.price}
+                      onChange={(e) => handlePackageServiceChange(idx, 'price', e.target.value)}
+                      className="sm:col-span-2 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-right font-bold dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removePackageServiceRow(idx)}
+                      className="sm:col-span-1 p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer flex justify-center"
+                      title="Remove Service"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 2. Order Classification */}
