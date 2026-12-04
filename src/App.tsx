@@ -355,10 +355,14 @@ export default function App() {
           quotations={quotations}
           customers={customers}
           packages={packages}
+          orders={orders}
+          payments={payments}
+          expenses={expenses}
           settings={settings}
           onRefresh={fetchAllData}
           initialPackageSelection={pendingPackageQuote}
           onClearInitialPackage={() => setPendingPackageQuote(null)}
+          onNavigateTab={(tab) => setActiveTab(tab)}
         />
       )}
 

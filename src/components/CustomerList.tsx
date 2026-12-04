@@ -118,11 +118,13 @@ export default function CustomerList({
     return orders.filter(o => o.customerId === customerId);
   };
 
+  const hasDrawerOpen = Boolean(isAdding || editingCustomer || selectedCustomer);
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
-      {/* Customers Table List (2/3 width) */}
-      <div className="lg:col-span-2 space-y-4">
+      {/* Customers Table List */}
+      <div className={`${hasDrawerOpen ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-4`}>
         
         {/* Title and Add Section */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
@@ -258,6 +260,7 @@ export default function CustomerList({
       </div>
 
       {/* Adding, Editing, or History Drawer Panel (1/3 width) */}
+      {hasDrawerOpen && (
       <div className="space-y-4">
         
         {/* ADD CUSTOMER PANEL */}
@@ -524,16 +527,8 @@ export default function CustomerList({
           </div>
         )}
 
-        {/* DEFAULT HELP INFORMATION */}
-        {!isAdding && !editingCustomer && !selectedCustomer && (
-          <div className="bg-slate-100 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-500 font-semibold transition-colors">
-            <Users className="h-10 w-10 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-700 dark:text-slate-300 font-black uppercase mb-1">CRM Interactive Panel</p>
-            <p>Click on any customer in the list to view their comprehensive profile details, mobile phone numbers, and full photography/printing order history logs.</p>
-          </div>
-        )}
-
       </div>
+      )}
 
     </div>
   );

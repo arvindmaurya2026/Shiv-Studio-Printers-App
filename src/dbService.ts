@@ -636,11 +636,11 @@ export async function convertQuotationToOrder(params: {
     }
     const quotData = quotSnap.data() as Omit<Quotation, 'id'>;
 
-    if (quotData.status !== 'Accepted') {
-      throw new Error('Only Accepted quotations can be converted into a booking.');
-    }
     if (quotData.linkedOrderId) {
       throw new Error(`Booking ${quotData.linkedOrderId} has already been created for this quotation. Duplicate bookings are not allowed.`);
+    }
+    if (quotData.status !== 'Accepted') {
+      throw new Error('Only Accepted quotations can be converted into a booking.');
     }
 
     const itemsSummary = (quotData.items || [])
@@ -680,6 +680,7 @@ export async function convertQuotationToOrder(params: {
     transaction.update(quotRef, {
       linkedOrderId: orderId,
       linkedOrderDocId: newOrderRef.id,
+      status: 'Booked',
       updatedAt: now
     });
 

@@ -97,7 +97,16 @@ export interface StudioPackage {
   updatedAt: string;
 }
 
-export type QuotationStatus = 'Draft' | 'Sent' | 'Accepted' | 'Rejected' | 'Expired';
+export type QuotationStatus =
+  | 'Draft'
+  | 'Sent'
+  | 'Viewed'
+  | 'Countered'
+  | 'Revised'
+  | 'Accepted'
+  | 'Booked'
+  | 'Rejected'
+  | 'Expired';
 
 export interface QuotationItem {
   id: string;
@@ -108,13 +117,41 @@ export interface QuotationItem {
   total: number;
 }
 
+export interface QuotationEventItem {
+  id: string;
+  eventName: string;
+  date: string;
+  time?: string;
+  location: string;
+}
+
+export interface QuotationInstallment {
+  id: string;
+  label: string;
+  percentage?: number;
+  amount: number;
+  dueDate?: string;
+  status?: 'Pending' | 'Paid';
+}
+
+export interface QuotationExpenseItem {
+  id: string;
+  title: string;
+  category?: string;
+  amount: number;
+  notes?: string;
+}
+
 export interface Quotation {
   id: string;
   quotationNo: string;
+  version?: number;
   customerId: string;
   customerName: string;
   customerMobile: string;
   customerAddress?: string;
+  eventLocation?: string;
+  eventSchedule?: QuotationEventItem[];
   quotationDate: string;
   validUntil: string;
   status: QuotationStatus;
@@ -129,6 +166,8 @@ export interface Quotation {
   finalAmount: number;
   advanceAmount: number;
   remainingBalance: number;
+  paymentPlan?: QuotationInstallment[];
+  eventExpenses?: QuotationExpenseItem[];
   termsAndConditions: string;
   notes?: string;
   linkedOrderId?: string;

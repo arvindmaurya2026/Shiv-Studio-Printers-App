@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
 import { runWithOklchCleanedStyles } from '../utils/pdfHelper';
@@ -13,7 +13,8 @@ import {
   MapPin,
   Mail,
   FileCheck2,
-  CheckCircle2
+  CheckCircle2,
+  Calendar
 } from 'lucide-react';
 import { Quotation, BusinessSettings } from '../types';
 
@@ -21,14 +22,19 @@ interface QuotationPrintViewProps {
   quotation: Quotation;
   settings: BusinessSettings;
   onClose: () => void;
+  autoDownloadPdf?: boolean;
+  previewLabel?: string;
 }
 
 export default function QuotationPrintView({
   quotation,
   settings,
-  onClose
+  onClose,
+  autoDownloadPdf = false,
+  previewLabel
 }: QuotationPrintViewProps) {
   const [isDownloading, setIsDownloading] = React.useState(false);
+  const autoTriggeredRef = useRef(false);
 
   const handlePrint = () => {
     window.print();
@@ -65,6 +71,16 @@ export default function QuotationPrintView({
     }
   };
 
+  useEffect(() => {
+    if (autoDownloadPdf && !autoTriggeredRef.current) {
+      autoTriggeredRef.current = true;
+      const timer = setTimeout(() => {
+        handleDownloadPDF();
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [autoDownloadPdf]);
+
   const handleWhatsAppShare = () => {
     const cleanPhone = quotation.customerMobile.replace(/\D/g, '');
     const formattedMobile = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
@@ -73,15 +89,21 @@ export default function QuotationPrintView({
       .map((item, idx) => `${idx + 1}. ${item.serviceName} (${item.quantity} × ₹${item.price.toLocaleString('en-IN')}) = ₹${item.total.toLocaleString('en-IN')}`)
       .join('\n');
 
+    const scheduleLines = (quotation.eventSchedule || [])
+      .map((ev, idx) => `${idx + 1}. ${ev.eventName} (${ev.date}) - ${ev.location}`)
+      .join('\n');
+
     const message =
       `*${(settings.businessName || 'SHIV STUDIO & PRINTERS').toUpperCase()}*\n` +
-      `📄 *QUOTATION: ${quotation.quotationNo}*\n\n` +
+      `📄 *QUOTATION: ${quotation.quotationNo}* (v${quotation.version || 1})\n\n` +
       `Dear *${quotation.customerName}*,\n` +
       `Thank you for your inquiry! Here is your customized quotation:\n\n` +
       (quotation.packageName ? `• *Package:* ${quotation.packageName}${quotation.isCustomPackage ? ' (Custom)' : ''}\n` : '') +
+      (quotation.eventLocation ? `• *Location:* ${quotation.eventLocation}\n` : '') +
       `• *Quotation Date:* ${quotation.quotationDate}\n` +
       `• *Valid Until:* ${quotation.validUntil}\n` +
-      `• *Status:* ${quotation.status}\n\n` +
+      `• *Status:* ${quotation.linkedOrderId ? 'Booked' : quotation.status}\n\n` +
+      (scheduleLines ? `*Event Schedule:*\n${scheduleLines}\n\n` : '') +
       `*Services Included:*\n${itemLines}\n\n` +
       `• *Subtotal:* ₹${quotation.subtotal.toLocaleString('en-IN')}\n` +
       (quotation.discount > 0 ? `• *Discount:* -₹${quotation.discount.toLocaleString('en-IN')}\n` : '') +
@@ -96,10 +118,17 @@ export default function QuotationPrintView({
 
   const statusBadgeColor = (status: Quotation['status']) => {
     switch (status) {
+      case 'Booked':
       case 'Accepted':
         return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'Sent':
         return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      case 'Viewed':
+        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'Countered':
+        return 'bg-orange-50 text-orange-700 border-orange-200';
+      case 'Revised':
+        return 'bg-purple-50 text-purple-700 border-purple-200';
       case 'Rejected':
         return 'bg-red-50 text-red-700 border-red-200';
       case 'Expired':
@@ -109,6 +138,8 @@ export default function QuotationPrintView({
     }
   };
 
+  const displayStatus = quotation.linkedOrderId ? 'Booked' : quotation.status;
+
   return (
     <div id="quotation-view-overlay" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl transition-colors max-w-4xl mx-auto">
       {/* Control Bar */}
@@ -116,7 +147,7 @@ export default function QuotationPrintView({
         <div className="flex items-center gap-2">
           <FileCheck2 className="h-5 w-5 text-amber-500" />
           <span className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">
-            A4 Professional Quotation ({quotation.quotationNo})
+            {previewLabel || 'A4 Professional Quotation'} ({quotation.quotationNo} • v{quotation.version || 1})
           </span>
         </div>
 
@@ -204,12 +235,13 @@ export default function QuotationPrintView({
             </div>
           </div>
 
-          <div className="text-left md:text-right space-y-2 shrink-0 md:w-60">
+          <div className="text-left md:text-right space-y-2 shrink-0 md:w-64">
             <h2 className="text-lg font-black text-indigo-700 tracking-wider uppercase">Quotation</h2>
             <div className="text-xs font-semibold text-slate-600 space-y-1">
               <p>
                 <span className="text-slate-400">Quotation No:</span>{' '}
-                <strong className="text-slate-800 font-mono">{quotation.quotationNo}</strong>
+                <strong className="text-slate-800 font-mono">{quotation.quotationNo}</strong>{' '}
+                <span className="text-[10px] text-indigo-700 font-bold">(v{quotation.version || 1})</span>
               </p>
               <p>
                 <span className="text-slate-400">Date:</span>{' '}
@@ -220,8 +252,8 @@ export default function QuotationPrintView({
                 <strong className="text-slate-800">{new Date(quotation.validUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</strong>
               </p>
               <div className="pt-1">
-                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${statusBadgeColor(quotation.status)}`}>
-                  {quotation.status}
+                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${statusBadgeColor(displayStatus)}`}>
+                  {displayStatus}
                 </span>
               </div>
             </div>
@@ -236,6 +268,9 @@ export default function QuotationPrintView({
             <p className="text-slate-500 font-bold">Phone: {quotation.customerMobile}</p>
             {quotation.customerAddress && (
               <p className="text-slate-500 max-w-sm font-semibold">Address: {quotation.customerAddress}</p>
+            )}
+            {quotation.eventLocation && (
+              <p className="text-slate-600 max-w-sm font-bold">Event Location: {quotation.eventLocation}</p>
             )}
           </div>
 
@@ -256,6 +291,29 @@ export default function QuotationPrintView({
             )}
           </div>
         </div>
+
+        {/* Event Schedule (if present) */}
+        {quotation.eventSchedule && quotation.eventSchedule.length > 0 && (
+          <div className="py-4 border-b border-slate-100">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-2 flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5 text-indigo-600" />
+              <span>Event Schedule</span>
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              {quotation.eventSchedule.map((ev, idx) => (
+                <div key={ev.id || idx} className="p-2.5 bg-slate-50 rounded-lg border border-slate-200/70 flex justify-between gap-2">
+                  <div>
+                    <p className="font-extrabold text-slate-800">{ev.eventName}</p>
+                    <p className="text-[11px] text-slate-500">{ev.location || 'Venue TBD'}</p>
+                  </div>
+                  <span className="text-[11px] font-bold text-indigo-700 shrink-0">
+                    {ev.date ? new Date(ev.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'TBD'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Line Items Table */}
         <div className="py-5">
@@ -291,6 +349,23 @@ export default function QuotationPrintView({
             <div className="mt-4 p-3.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs">
               <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">Included Deliverables</p>
               <p className="text-slate-700 font-semibold leading-relaxed">{quotation.includedDeliverables}</p>
+            </div>
+          )}
+
+          {quotation.paymentPlan && quotation.paymentPlan.length > 0 && (
+            <div className="mt-4 p-3.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs">
+              <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Payment Installment Schedule</p>
+              <div className="space-y-1.5">
+                {quotation.paymentPlan.map((inst, idx) => (
+                  <div key={inst.id || idx} className="flex justify-between text-[11px] font-semibold text-slate-700">
+                    <span>
+                      {idx + 1}. {inst.label}
+                      {inst.dueDate ? ` (Due: ${inst.dueDate})` : ''}
+                    </span>
+                    <span className="font-bold text-slate-900">₹{Number(inst.amount || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
