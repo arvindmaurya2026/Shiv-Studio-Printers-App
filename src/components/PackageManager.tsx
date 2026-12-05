@@ -15,7 +15,9 @@ import {
   SlidersHorizontal,
   Camera,
   BookOpen,
-  Film
+  Film,
+  Image,
+  Wand2
 } from 'lucide-react';
 import { StudioPackage, PackageServiceItem, PackageStatus, BusinessSettings } from '../types';
 import { addPackage, updatePackage, deletePackage } from '../dbService';
@@ -34,7 +36,8 @@ const PACKAGE_CATEGORIES = [
   'Baby Shoot Package',
   'Album & Print Package',
   'Commercial / Event',
-  'Other'
+  'Other',
+  'Custom'
 ];
 
 const createEmptyService = (): PackageServiceItem => ({
@@ -62,8 +65,14 @@ export default function PackageManager({
   // Form states
   const [name, setName] = useState('');
   const [category, setCategory] = useState(PACKAGE_CATEGORIES[0]);
+  const [customCategory, setCustomCategory] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState<number>(0);
+  const [editedPhotosCount, setEditedPhotosCount] = useState('');
+  const [reelsCinemaCount, setReelsCinemaCount] = useState('');
+  const [frameDetails, setFrameDetails] = useState('');
+  const [customOptionEnabled, setCustomOptionEnabled] = useState(false);
+  const [customOptionDetails, setCustomOptionDetails] = useState('');
   const [includedServices, setIncludedServices] = useState<PackageServiceItem[]>([createEmptyService()]);
   const [photoVideoDetails, setPhotoVideoDetails] = useState('');
   const [albumDetails, setAlbumDetails] = useState('');
@@ -79,8 +88,14 @@ export default function PackageManager({
     setEditingPkg(null);
     setName('');
     setCategory(PACKAGE_CATEGORIES[0]);
+    setCustomCategory('');
     setDescription('');
     setPrice(0);
+    setEditedPhotosCount('');
+    setReelsCinemaCount('');
+    setFrameDetails('');
+    setCustomOptionEnabled(false);
+    setCustomOptionDetails('');
     setIncludedServices([createEmptyService()]);
     setPhotoVideoDetails('');
     setAlbumDetails('');
@@ -102,9 +117,22 @@ export default function PackageManager({
   const openEditForm = (pkg: StudioPackage) => {
     setEditingPkg(pkg);
     setName(pkg.name);
-    setCategory(pkg.category || PACKAGE_CATEGORIES[0]);
+    const savedCat = pkg.category || PACKAGE_CATEGORIES[0];
+    const isStandardCat = PACKAGE_CATEGORIES.filter(c => c !== 'Custom').includes(savedCat);
+    if (isStandardCat) {
+      setCategory(savedCat);
+      setCustomCategory('');
+    } else {
+      setCategory('Custom');
+      setCustomCategory(savedCat === 'Custom' ? '' : savedCat);
+    }
     setDescription(pkg.description || '');
     setPrice(pkg.price || 0);
+    setEditedPhotosCount(pkg.editedPhotosCount || '');
+    setReelsCinemaCount(pkg.reelsCinemaCount || '');
+    setFrameDetails(pkg.frameDetails || '');
+    setCustomOptionEnabled(Boolean(pkg.customOptionEnabled || pkg.customOptionDetails));
+    setCustomOptionDetails(pkg.customOptionDetails || '');
     setIncludedServices(
       pkg.includedServices && pkg.includedServices.length > 0
         ? pkg.includedServices.map(s => ({ ...s, price: 0 }))
@@ -152,6 +180,11 @@ export default function PackageManager({
       return;
     }
 
+    const resolvedCategory =
+      category === 'Custom'
+        ? customCategory.trim() || 'Custom'
+        : category.trim();
+
     const cleanedServices = includedServices
       .filter(s => s.serviceName.trim() !== '')
       .map(s => ({
@@ -169,17 +202,29 @@ export default function PackageManager({
       return;
     }
 
+    const combinedMediaFallback = [
+      editedPhotosCount.trim() ? `Edited Photos: ${editedPhotosCount.trim()}` : '',
+      reelsCinemaCount.trim() ? `Reels / Cinema: ${reelsCinemaCount.trim()}` : ''
+    ]
+      .filter(Boolean)
+      .join(', ');
+
     setLoading(true);
     try {
       const payload = {
         name: name.trim(),
-        category: category.trim(),
+        category: resolvedCategory,
         description: description.trim(),
         price: Number(price),
+        editedPhotosCount: editedPhotosCount.trim(),
+        reelsCinemaCount: reelsCinemaCount.trim(),
+        frameDetails: frameDetails.trim(),
+        customOptionEnabled,
+        customOptionDetails: customOptionDetails.trim(),
         includedServices: cleanedServices,
         photoVideoDetails: photoVideoDetails.trim(),
         albumDetails: albumDetails.trim(),
-        mediaCounts: mediaCounts.trim(),
+        mediaCounts: mediaCounts.trim() || combinedMediaFallback,
         packageDuration: packageDuration.trim(),
         otherInclusions: otherInclusions.trim(),
         includedDeliverables: includedDeliverables.trim(),
@@ -234,10 +279,12 @@ export default function PackageManager({
   };
 
   const filteredPackages = packages.filter(pkg => {
+    const term = searchTerm.toLowerCase();
     const matchesSearch =
-      pkg.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      pkg.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      pkg.description.toLowerCase().includes(searchTerm.toLowerCase());
+      pkg.name.toLowerCase().includes(term) ||
+      pkg.category.toLowerCase().includes(term) ||
+      pkg.description.toLowerCase().includes(term) ||
+      (pkg.customOptionDetails && pkg.customOptionDetails.toLowerCase().includes(term));
 
     if (statusFilter === 'All') return matchesSearch;
     return matchesSearch && pkg.status === statusFilter;
@@ -297,7 +344,7 @@ export default function PackageManager({
             <span className="text-[10px] text-slate-400 font-bold">Single Final Price Package</span>
           </div>
 
-          {/* 1. Core Info */}
+          {/* 1. Core Package Details & Single Final Price */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Name *</label>
@@ -305,7 +352,7 @@ export default function PackageManager({
                 id="pkg-name-input"
                 type="text"
                 required
-                placeholder="e.g. Wedding Premium Package"
+                placeholder="e.g. Royal Wedding Gold Package"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
@@ -321,9 +368,49 @@ export default function PackageManager({
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
               >
                 {PACKAGE_CATEGORIES.map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
+                  <option key={cat} value={cat}>
+                    {cat === 'Custom' ? 'Custom (Enter Custom Category)' : cat}
+                  </option>
                 ))}
               </select>
+              {category === 'Custom' && (
+                <input
+                  id="pkg-custom-category-input"
+                  type="text"
+                  placeholder="Type custom category (e.g. Engagement / Corporate)"
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  className="mt-2 w-full p-2 bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-300 dark:border-indigo-700 rounded-xl dark:text-white font-bold"
+                />
+              )}
+            </div>
+
+            <div className="bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-200/80 dark:border-indigo-800/60 p-3 rounded-xl">
+              <label className="block text-amber-800 dark:text-indigo-300 font-extrabold uppercase text-[10px] tracking-wider mb-1">
+                Package Price (₹) — Single Final Price *
+              </label>
+              <input
+                id="pkg-price-input"
+                type="number"
+                min={0}
+                required
+                value={price || ''}
+                onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
+                placeholder="e.g. 50000"
+                className="w-full p-2 bg-white dark:bg-slate-900 border border-amber-300 dark:border-indigo-700 rounded-lg dark:text-white font-black text-sm"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">Duration</label>
+              <input
+                id="pkg-duration-input"
+                type="text"
+                placeholder="e.g. 2 Days / 10 Hours Full Day"
+                value={packageDuration}
+                onChange={(e) => setPackageDuration(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+              />
             </div>
 
             <div>
@@ -340,19 +427,157 @@ export default function PackageManager({
             </div>
           </div>
 
-          <div>
-            <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Description</label>
-            <textarea
-              id="pkg-description-input"
-              rows={2}
-              placeholder="Overview of photography/videography coverage and highlights..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
-            />
+          {/* 2. Counts, Album, Frame & Overview Specifications */}
+          <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+              <Camera className="h-4 w-4 text-amber-500" />
+              <span>Package Counts, Album, Frame &amp; Specifications</span>
+            </h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Edited Photos Count</label>
+                <input
+                  id="pkg-edited-photos-input"
+                  type="text"
+                  placeholder="e.g. 300 Edited Photos / Unlimited"
+                  value={editedPhotosCount}
+                  onChange={(e) => setEditedPhotosCount(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Reels / Cinema Count</label>
+                <input
+                  id="pkg-reels-cinema-input"
+                  type="text"
+                  placeholder="e.g. 3 Reels + 1 Cinematic Film (4K)"
+                  value={reelsCinemaCount}
+                  onChange={(e) => setReelsCinemaCount(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Album Details</label>
+                <textarea
+                  id="pkg-album-input"
+                  rows={2}
+                  placeholder="e.g. 12x36 40-Page Karizma Matte Finish Album with Padded Box"
+                  value={albumDetails}
+                  onChange={(e) => setAlbumDetails(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Frame Details</label>
+                <textarea
+                  id="pkg-frame-input"
+                  rows={2}
+                  placeholder="e.g. 2 Wooden Laminated Wall Frames (12x18) + 1 Table Frame"
+                  value={frameDetails}
+                  onChange={(e) => setFrameDetails(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Photography &amp; Videography Details</label>
+                <input
+                  id="pkg-photo-video-input"
+                  type="text"
+                  placeholder="e.g. 2 Candid Photographers, Traditional Video, 4K Drone"
+                  value={photoVideoDetails}
+                  onChange={(e) => setPhotoVideoDetails(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Other Package Inclusions</label>
+                <input
+                  id="pkg-other-inclusions-input"
+                  type="text"
+                  placeholder="e.g. 64GB USB Pen Drive, Online Cloud Gallery"
+                  value={otherInclusions}
+                  onChange={(e) => setOtherInclusions(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Overview Description</label>
+              <textarea
+                id="pkg-description-input"
+                rows={3}
+                placeholder="Overall package overview, event coverage summary, and highlights..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">
+                Included Deliverables <span className="text-[10px] font-normal text-slate-400">(One item per line)</span>
+              </label>
+              <textarea
+                id="pkg-deliverables-input"
+                rows={4}
+                placeholder={"12×36 Karizma Album (40 Sheets)\n300 Edited High-Res Photos\n2 Wooden Laminated Wall Frames (12x18)\n1 Highlight Film + Full Video on USB"}
+                value={includedDeliverables}
+                onChange={(e) => setIncludedDeliverables(e.target.value)}
+                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
+              />
+            </div>
           </div>
 
-          {/* 2. Included Services (No individual service pricing) */}
+          {/* 3. Custom Option */}
+          <div className="bg-amber-50/40 dark:bg-indigo-950/20 border border-amber-200/70 dark:border-indigo-900/50 rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Wand2 className="h-4 w-4 text-amber-500" />
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                    Custom Option
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    Optional customization note or flexible studio option for this package.
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">
+                <input
+                  id="pkg-custom-option-toggle"
+                  type="checkbox"
+                  checked={customOptionEnabled}
+                  onChange={(e) => setCustomOptionEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-amber-500 rounded cursor-pointer"
+                />
+                <span>Allow Custom Option</span>
+              </label>
+            </div>
+
+            {customOptionEnabled && (
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Custom Option Details</label>
+                <input
+                  id="pkg-custom-option-details"
+                  type="text"
+                  placeholder="e.g. Extra hour / Drone upgrade / Custom album sheet count available on request"
+                  value={customOptionDetails}
+                  onChange={(e) => setCustomOptionDetails(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-indigo-800 rounded-xl dark:text-white"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* 4. Included Services (No individual service pricing) */}
           <div className="space-y-3 bg-slate-50 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -361,7 +586,7 @@ export default function PackageManager({
                   <span>Included Services *</span>
                 </h4>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  List all included services and quantities — only one final package price applies below.
+                  List included services and quantities — only the single final package price above applies.
                 </p>
               </div>
               <button
@@ -427,98 +652,9 @@ export default function PackageManager({
             </div>
           </div>
 
-          {/* 3. Complete Package Specifications */}
-          <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 space-y-4">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-              <Camera className="h-4 w-4 text-amber-500" />
-              <span>Complete Package Specifications</span>
-            </h4>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Photography &amp; Videography Details</label>
-                <textarea
-                  id="pkg-photo-video-input"
-                  rows={2}
-                  placeholder="e.g. 2 Candid Photographers, 1 Traditional Videographer, 1 Cinematographer, 4K Drone"
-                  value={photoVideoDetails}
-                  onChange={(e) => setPhotoVideoDetails(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Album Details</label>
-                <textarea
-                  id="pkg-album-input"
-                  rows={2}
-                  placeholder="e.g. 12x36 40-Page Karizma Matte Finish Album with Padded Box"
-                  value={albumDetails}
-                  onChange={(e) => setAlbumDetails(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Number of Photos, Videos, or Reels</label>
-                <input
-                  id="pkg-media-counts-input"
-                  type="text"
-                  placeholder="e.g. 500 Edited Photos, 1 Full HD Video, 1 Highlight Video, 3 Reels"
-                  value={mediaCounts}
-                  onChange={(e) => setMediaCounts(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Duration</label>
-                <input
-                  id="pkg-duration-input"
-                  type="text"
-                  placeholder="e.g. 2-Day Coverage / Full Event Day (10 Hours)"
-                  value={packageDuration}
-                  onChange={(e) => setPackageDuration(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Other Package Inclusions</label>
-                <input
-                  id="pkg-other-inclusions-input"
-                  type="text"
-                  placeholder="e.g. 64GB USB Pen Drive, Online Cloud Gallery, 2 Framed Portraits (12x18)"
-                  value={otherInclusions}
-                  onChange={(e) => setOtherInclusions(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 4. Final Package Price & Validity */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-200/80 dark:border-indigo-800/60 p-3.5 rounded-2xl">
-              <label className="block text-amber-800 dark:text-indigo-300 font-extrabold uppercase text-[10px] tracking-wider mb-1">
-                Final Package Price (₹) *
-              </label>
-              <input
-                id="pkg-price-input"
-                type="number"
-                min={0}
-                required
-                value={price || ''}
-                onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
-                placeholder="e.g. 50000"
-                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-indigo-700 rounded-xl dark:text-white font-black text-base"
-              />
-              <span className="text-[10px] text-amber-700 dark:text-indigo-300 block mt-1">
-                One single final price for the entire package
-              </span>
-            </div>
-
-            <div className="md:col-span-2 flex flex-col justify-center">
+          {/* 5. Validity & Terms */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Validity</label>
               <input
                 id="pkg-validity-input"
@@ -529,26 +665,12 @@ export default function PackageManager({
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Important Deliverables Summary</label>
-              <textarea
-                id="pkg-deliverables-input"
-                rows={3}
-                placeholder="e.g. 12×36 Album, 1 Highlight Video, Full Event Video on USB"
-                value={includedDeliverables}
-                onChange={(e) => setIncludedDeliverables(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
-              />
-            </div>
 
             <div>
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Terms &amp; Conditions</label>
               <textarea
                 id="pkg-terms-input"
-                rows={3}
+                rows={2}
                 placeholder="Payment schedule, delivery timelines, travel policy..."
                 value={termsAndConditions}
                 onChange={(e) => setTermsAndConditions(e.target.value)}
@@ -631,9 +753,17 @@ export default function PackageManager({
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-indigo-950/40 text-amber-600 dark:text-indigo-400 mb-1.5">
-                        {pkg.category}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                        <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-indigo-950/40 text-amber-600 dark:text-indigo-400">
+                          {pkg.category}
+                        </span>
+                        {pkg.customOptionEnabled && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
+                            <Wand2 className="h-2.5 w-2.5" />
+                            Custom Option
+                          </span>
+                        )}
+                      </div>
                       <h3 className="text-base font-black text-slate-800 dark:text-white leading-tight">
                         {pkg.name}
                       </h3>
@@ -695,7 +825,15 @@ export default function PackageManager({
                   </div>
 
                   {/* Complete Package Details */}
-                  {(pkg.photoVideoDetails || pkg.albumDetails || pkg.mediaCounts || pkg.packageDuration || pkg.otherInclusions) && (
+                  {(pkg.packageDuration ||
+                    pkg.editedPhotosCount ||
+                    pkg.reelsCinemaCount ||
+                    pkg.albumDetails ||
+                    pkg.frameDetails ||
+                    pkg.photoVideoDetails ||
+                    pkg.mediaCounts ||
+                    pkg.otherInclusions ||
+                    pkg.customOptionDetails) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] bg-slate-50/60 dark:bg-slate-850/40 border border-slate-100 dark:border-slate-800/80 rounded-xl p-3">
                       {pkg.packageDuration && (
                         <p className="text-slate-600 dark:text-slate-300">
@@ -705,7 +843,23 @@ export default function PackageManager({
                           {pkg.packageDuration}
                         </p>
                       )}
-                      {pkg.mediaCounts && (
+                      {pkg.editedPhotosCount && (
+                        <p className="text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <Image className="h-3 w-3 text-amber-500" /> Edited Photos:
+                          </strong>{' '}
+                          {pkg.editedPhotosCount}
+                        </p>
+                      )}
+                      {pkg.reelsCinemaCount && (
+                        <p className="text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <Film className="h-3 w-3 text-amber-500" /> Reels / Cinema:
+                          </strong>{' '}
+                          {pkg.reelsCinemaCount}
+                        </p>
+                      )}
+                      {!pkg.editedPhotosCount && !pkg.reelsCinemaCount && pkg.mediaCounts && (
                         <p className="text-slate-600 dark:text-slate-300">
                           <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
                             <Film className="h-3 w-3 text-amber-500" /> Photos/Videos:
@@ -729,9 +883,25 @@ export default function PackageManager({
                           {pkg.albumDetails}
                         </p>
                       )}
+                      {pkg.frameDetails && (
+                        <p className="sm:col-span-2 text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <Image className="h-3 w-3 text-amber-500" /> Frame Details:
+                          </strong>{' '}
+                          {pkg.frameDetails}
+                        </p>
+                      )}
                       {pkg.otherInclusions && (
                         <p className="sm:col-span-2 text-slate-600 dark:text-slate-300">
                           <strong className="text-slate-800 dark:text-white">Other Inclusions:</strong> {pkg.otherInclusions}
+                        </p>
+                      )}
+                      {pkg.customOptionDetails && (
+                        <p className="sm:col-span-2 text-amber-700 dark:text-indigo-300">
+                          <strong className="inline-flex items-center gap-1">
+                            <Wand2 className="h-3 w-3" /> Custom Option:
+                          </strong>{' '}
+                          {pkg.customOptionDetails}
                         </p>
                       )}
                     </div>

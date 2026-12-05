@@ -99,6 +99,12 @@ export interface StudioPackage {
   category: string;
   description: string;
   price: number;
+  displayOrder?: number;
+  editedPhotosCount?: string;
+  reelsCinemaCount?: string;
+  frameDetails?: string;
+  customOptionEnabled?: boolean;
+  customOptionDetails?: string;
   includedServices: PackageServiceItem[];
   includedDeliverables: string;
   photoVideoDetails?: string;
