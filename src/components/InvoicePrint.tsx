@@ -39,6 +39,16 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
 
   const customerAddress = matchedCustomer?.address || order.customerAddress || '';
 
+  const hasPackage = Boolean(order.packageId || order.packageName);
+
+  const packageIncludesText = React.useMemo(() => {
+    if (!hasPackage) return '';
+    return (order.packageServices || [])
+      .map(s => `${s.serviceName}${s.quantity > 1 ? ` (×${s.quantity})` : ''}`)
+      .filter(Boolean)
+      .join(', ');
+  }, [hasPackage, order.packageServices]);
+
   const parsedItem = React.useMemo(() => {
     return parseInvoiceItem({
       serviceType: order.serviceType,
@@ -246,16 +256,40 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
               </tr>
             </thead>
             <tbody className="text-slate-700">
-              <tr className="border-b border-slate-100">
-                <td className="py-4">01</td>
-                <td className="py-4 space-y-1">
-                  <p className="font-extrabold text-slate-850 text-sm">{parsedItem.serviceType}</p>
-                  <p className="text-[11px] text-slate-400 font-medium leading-relaxed max-w-lg">{parsedItem.description}</p>
-                </td>
-                <td className="py-4 text-center">{parsedItem.quantity}</td>
-                <td className="py-4 text-right">₹{parsedItem.rate.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
-                <td className="py-4 text-right font-bold text-slate-850">₹{parsedItem.total.toLocaleString('en-IN')}</td>
-              </tr>
+              {hasPackage ? (
+                <tr className="border-b border-slate-100">
+                  <td className="py-4 align-top">01</td>
+                  <td className="py-4 space-y-1">
+                    <p className="font-extrabold text-slate-850 text-sm">
+                      Package: {order.packageName || order.serviceType}
+                    </p>
+                    {packageIncludesText && (
+                      <p className="text-[11px] text-slate-500 font-medium leading-relaxed max-w-lg">
+                        <span className="font-bold text-slate-700">Includes:</span> {packageIncludesText}
+                      </p>
+                    )}
+                    {order.packageDeliverables && (
+                      <p className="text-[11px] text-slate-500 font-medium leading-relaxed max-w-lg">
+                        <span className="font-bold text-slate-700">Deliverables:</span> {order.packageDeliverables}
+                      </p>
+                    )}
+                  </td>
+                  <td className="py-4 text-center align-top">1</td>
+                  <td className="py-4 text-right align-top">₹{order.totalAmount.toLocaleString('en-IN')}</td>
+                  <td className="py-4 text-right align-top font-bold text-slate-850">₹{order.totalAmount.toLocaleString('en-IN')}</td>
+                </tr>
+              ) : (
+                <tr className="border-b border-slate-100">
+                  <td className="py-4">01</td>
+                  <td className="py-4 space-y-1">
+                    <p className="font-extrabold text-slate-850 text-sm">{parsedItem.serviceType}</p>
+                    <p className="text-[11px] text-slate-400 font-medium leading-relaxed max-w-lg">{parsedItem.description}</p>
+                  </td>
+                  <td className="py-4 text-center">{parsedItem.quantity}</td>
+                  <td className="py-4 text-right">₹{parsedItem.rate.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                  <td className="py-4 text-right font-bold text-slate-850">₹{parsedItem.total.toLocaleString('en-IN')}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

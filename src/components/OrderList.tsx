@@ -13,7 +13,9 @@ import {
   IndianRupee,
   CheckCircle2,
   AlertCircle,
-  Wallet
+  Wallet,
+  Package,
+  X
 } from 'lucide-react';
 import { Order, OrderStatus, OrderCategory } from '../types';
 import { deleteOrder, updateOrder } from '../dbService';
@@ -38,6 +40,7 @@ export default function OrderList({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [viewingPackageOrder, setViewingPackageOrder] = useState<Order | null>(null);
 
   // Filter calculations
   const filteredOrders = orders.filter(o => {
@@ -217,6 +220,17 @@ export default function OrderList({
                           </span>
                           <span className="font-bold text-slate-800 dark:text-white truncate">{ord.serviceType}</span>
                         </div>
+                        {ord.packageName && (
+                          <button
+                            type="button"
+                            onClick={() => setViewingPackageOrder(ord)}
+                            className="mb-1 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
+                            title="View complete saved package details"
+                          >
+                            <Package className="h-3 w-3 shrink-0" />
+                            <span className="truncate max-w-[160px]">{ord.packageName}</span>
+                          </button>
+                        )}
                         <p className="text-[10px] text-slate-400 dark:text-slate-500 line-clamp-2 leading-snug">{ord.details}</p>
                       </td>
 
@@ -309,6 +323,84 @@ export default function OrderList({
           </table>
         </div>
       </div>
+
+      {/* Complete Saved Package Details Modal */}
+      {viewingPackageOrder && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-black text-sm text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                  <Package className="h-4.5 w-4.5 text-amber-500" />
+                  <span>{viewingPackageOrder.packageName}</span>
+                </h3>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  Booking {viewingPackageOrder.orderId} • Final Price: ₹{(viewingPackageOrder.packagePrice ?? viewingPackageOrder.totalAmount).toLocaleString('en-IN')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPackageOrder(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {viewingPackageOrder.packageDescription && (
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{viewingPackageOrder.packageDescription}</p>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 dark:bg-slate-850/60 p-3.5 rounded-xl border border-slate-200/60 dark:border-slate-800">
+              {viewingPackageOrder.packageDuration && (
+                <p><strong className="text-slate-800 dark:text-white">Duration:</strong> {viewingPackageOrder.packageDuration}</p>
+              )}
+              {viewingPackageOrder.mediaCounts && (
+                <p><strong className="text-slate-800 dark:text-white">Photos/Videos/Reels:</strong> {viewingPackageOrder.mediaCounts}</p>
+              )}
+              {viewingPackageOrder.photoVideoDetails && (
+                <p className="sm:col-span-2"><strong className="text-slate-800 dark:text-white">Photo &amp; Video:</strong> {viewingPackageOrder.photoVideoDetails}</p>
+              )}
+              {viewingPackageOrder.albumDetails && (
+                <p className="sm:col-span-2"><strong className="text-slate-800 dark:text-white">Album Details:</strong> {viewingPackageOrder.albumDetails}</p>
+              )}
+              {viewingPackageOrder.packageDeliverables && (
+                <p className="sm:col-span-2"><strong className="text-slate-800 dark:text-white">Deliverables:</strong> {viewingPackageOrder.packageDeliverables}</p>
+              )}
+              {viewingPackageOrder.otherInclusions && (
+                <p className="sm:col-span-2"><strong className="text-slate-800 dark:text-white">Other Inclusions:</strong> {viewingPackageOrder.otherInclusions}</p>
+              )}
+            </div>
+
+            {viewingPackageOrder.packageServices && viewingPackageOrder.packageServices.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Included Services</p>
+                <ul className="space-y-1 max-h-44 overflow-y-auto pr-1">
+                  {viewingPackageOrder.packageServices.map((srv, idx) => (
+                    <li key={srv.id || idx} className="flex justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-850">
+                      <span>
+                        <strong className="text-slate-800 dark:text-white">{srv.serviceName}</strong>
+                        {srv.description ? ` — ${srv.description}` : ''}
+                      </span>
+                      <span className="font-bold text-slate-500 shrink-0">Qty: {srv.quantity}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setViewingPackageOrder(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

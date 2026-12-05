@@ -81,6 +81,22 @@ export default function QuotationPrintView({
     }
   }, [autoDownloadPdf]);
 
+  const hasPackage = Boolean(
+    quotation.sourcePackageId ||
+      quotation.photoVideoDetails ||
+      quotation.albumDetails ||
+      quotation.mediaCounts ||
+      quotation.packageDuration ||
+      quotation.otherInclusions ||
+      quotation.sourceType === 'package' ||
+      (quotation.packageName && quotation.sourceType !== 'manual' && (quotation.items || []).every(it => (Number(it.price) || 0) === 0))
+  );
+
+  const includedServicesSummary = (quotation.items || [])
+    .map(item => `${item.serviceName}${item.quantity > 1 ? ` (×${item.quantity})` : ''}`)
+    .filter(Boolean)
+    .join(', ');
+
   const handleWhatsAppShare = () => {
     const cleanPhone = quotation.customerMobile.replace(/\D/g, '');
     const formattedMobile = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
@@ -93,19 +109,26 @@ export default function QuotationPrintView({
       .map((ev, idx) => `${idx + 1}. ${ev.eventName} (${ev.date}) - ${ev.location}`)
       .join('\n');
 
+    const packageOrServicesBlock = hasPackage
+      ? `• *Package:* ${quotation.packageName || 'Studio Package'}\n` +
+        (includedServicesSummary ? `• *Includes:* ${includedServicesSummary}\n` : '') +
+        (quotation.includedDeliverables ? `• *Deliverables:* ${quotation.includedDeliverables}\n` : '') +
+        `• *Package Price:* ₹${quotation.subtotal.toLocaleString('en-IN')}\n\n`
+      : (quotation.packageName ? `• *Package:* ${quotation.packageName}${quotation.isCustomPackage ? ' (Custom)' : ''}\n` : '') +
+        `*Services Included:*\n${itemLines}\n\n`;
+
     const message =
       `*${(settings.businessName || 'SHIV STUDIO & PRINTERS').toUpperCase()}*\n` +
       `📄 *QUOTATION: ${quotation.quotationNo}* (v${quotation.version || 1})\n\n` +
       `Dear *${quotation.customerName}*,\n` +
       `Thank you for your inquiry! Here is your customized quotation:\n\n` +
-      (quotation.packageName ? `• *Package:* ${quotation.packageName}${quotation.isCustomPackage ? ' (Custom)' : ''}\n` : '') +
       (quotation.eventLocation ? `• *Location:* ${quotation.eventLocation}\n` : '') +
       `• *Quotation Date:* ${quotation.quotationDate}\n` +
       `• *Valid Until:* ${quotation.validUntil}\n` +
       `• *Status:* ${quotation.linkedOrderId ? 'Booked' : quotation.status}\n\n` +
       (scheduleLines ? `*Event Schedule:*\n${scheduleLines}\n\n` : '') +
-      `*Services Included:*\n${itemLines}\n\n` +
-      `• *Subtotal:* ₹${quotation.subtotal.toLocaleString('en-IN')}\n` +
+      packageOrServicesBlock +
+      (!hasPackage ? `• *Subtotal:* ₹${quotation.subtotal.toLocaleString('en-IN')}\n` : '') +
       (quotation.discount > 0 ? `• *Discount:* -₹${quotation.discount.toLocaleString('en-IN')}\n` : '') +
       `• *Final Amount:* ₹${quotation.finalAmount.toLocaleString('en-IN')}\n` +
       `• *Advance Required:* ₹${quotation.advanceAmount.toLocaleString('en-IN')}\n` +
@@ -328,24 +351,48 @@ export default function QuotationPrintView({
               </tr>
             </thead>
             <tbody className="text-slate-700">
-              {(quotation.items || []).map((item, index) => (
-                <tr key={item.id || index} className="border-b border-slate-100">
-                  <td className="py-3.5 align-top">{String(index + 1).padStart(2, '0')}</td>
-                  <td className="py-3.5 space-y-0.5 pr-3">
-                    <p className="font-extrabold text-slate-800 text-sm">{item.serviceName}</p>
-                    {item.description && (
-                      <p className="text-[11px] text-slate-400 font-medium leading-relaxed">{item.description}</p>
+              {hasPackage ? (
+                <tr className="border-b border-slate-100">
+                  <td className="py-3.5 align-top">01</td>
+                  <td className="py-3.5 space-y-1 pr-3">
+                    <p className="font-extrabold text-slate-800 text-sm">
+                      Package: {quotation.packageName || 'Studio Package'}
+                    </p>
+                    {includedServicesSummary && (
+                      <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
+                        <span className="font-bold text-slate-700">Includes:</span> {includedServicesSummary}
+                      </p>
+                    )}
+                    {quotation.includedDeliverables && (
+                      <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+                        <span className="font-bold text-slate-700">Deliverables:</span> {quotation.includedDeliverables}
+                      </p>
                     )}
                   </td>
-                  <td className="py-3.5 text-center align-top">{item.quantity}</td>
-                  <td className="py-3.5 text-right align-top">₹{item.price.toLocaleString('en-IN')}</td>
-                  <td className="py-3.5 text-right align-top font-bold text-slate-800">₹{item.total.toLocaleString('en-IN')}</td>
+                  <td className="py-3.5 text-center align-top">1</td>
+                  <td className="py-3.5 text-right align-top">₹{quotation.subtotal.toLocaleString('en-IN')}</td>
+                  <td className="py-3.5 text-right align-top font-bold text-slate-800">₹{quotation.subtotal.toLocaleString('en-IN')}</td>
                 </tr>
-              ))}
+              ) : (
+                (quotation.items || []).map((item, index) => (
+                  <tr key={item.id || index} className="border-b border-slate-100">
+                    <td className="py-3.5 align-top">{String(index + 1).padStart(2, '0')}</td>
+                    <td className="py-3.5 space-y-0.5 pr-3">
+                      <p className="font-extrabold text-slate-800 text-sm">{item.serviceName}</p>
+                      {item.description && (
+                        <p className="text-[11px] text-slate-400 font-medium leading-relaxed">{item.description}</p>
+                      )}
+                    </td>
+                    <td className="py-3.5 text-center align-top">{item.quantity}</td>
+                    <td className="py-3.5 text-right align-top">₹{item.price.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 text-right align-top font-bold text-slate-800">₹{item.total.toLocaleString('en-IN')}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
 
-          {quotation.includedDeliverables && (
+          {!hasPackage && quotation.includedDeliverables && (
             <div className="mt-4 p-3.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs">
               <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">Included Deliverables</p>
               <p className="text-slate-700 font-semibold leading-relaxed">{quotation.includedDeliverables}</p>

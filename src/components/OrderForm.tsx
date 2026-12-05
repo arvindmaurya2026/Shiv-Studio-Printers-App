@@ -73,23 +73,31 @@ export default function OrderForm({
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [packageName, setPackageName] = useState('');
   const [packagePrice, setPackagePrice] = useState<number>(0);
+  const [packageDescription, setPackageDescription] = useState('');
   const [packageServices, setPackageServices] = useState<PackageServiceItem[]>([]);
   const [packageDeliverables, setPackageDeliverables] = useState('');
+  const [photoVideoDetails, setPhotoVideoDetails] = useState('');
+  const [albumDetails, setAlbumDetails] = useState('');
+  const [mediaCounts, setMediaCounts] = useState('');
+  const [packageDuration, setPackageDuration] = useState('');
+  const [otherInclusions, setOtherInclusions] = useState('');
 
   const activePackages = packages.filter(p => p.status === 'Active');
 
   const formatPackageSpecs = (
     pkgName: string,
     srvList: PackageServiceItem[],
-    deliverables: string
+    deliverables: string,
+    duration?: string
   ) => {
     const servicesText = srvList
       .filter(s => s.serviceName.trim() !== '')
-      .map(s => `${s.serviceName} (Qty: ${s.quantity}${s.price ? ` × ₹${s.price.toLocaleString('en-IN')}` : ''})`)
+      .map(s => `${s.serviceName}${s.quantity > 1 ? ` (Qty: ${s.quantity})` : ''}`)
       .join(', ');
     return [
       pkgName ? `Package: ${pkgName}` : '',
-      servicesText ? `Services: ${servicesText}` : '',
+      servicesText ? `Includes: ${servicesText}` : '',
+      duration ? `Duration: ${duration}` : '',
       deliverables ? `Deliverables: ${deliverables}` : ''
     ]
       .filter(Boolean)
@@ -112,11 +120,17 @@ export default function OrderForm({
       // Preserve saved package snapshot rather than re-reading live package catalog
       setSelectedPackageId(editingOrder.packageId || '');
       setPackageName(editingOrder.packageName || '');
-      setPackagePrice(editingOrder.packagePrice ?? 0);
+      setPackagePrice(editingOrder.packagePrice ?? editingOrder.totalAmount ?? 0);
+      setPackageDescription(editingOrder.packageDescription || '');
       setPackageServices(
-        editingOrder.packageServices ? editingOrder.packageServices.map(s => ({ ...s })) : []
+        editingOrder.packageServices ? editingOrder.packageServices.map(s => ({ ...s, price: 0 })) : []
       );
       setPackageDeliverables(editingOrder.packageDeliverables || '');
+      setPhotoVideoDetails(editingOrder.photoVideoDetails || '');
+      setAlbumDetails(editingOrder.albumDetails || '');
+      setMediaCounts(editingOrder.mediaCounts || '');
+      setPackageDuration(editingOrder.packageDuration || '');
+      setOtherInclusions(editingOrder.otherInclusions || '');
     } else {
       // Set default service type
       setServiceType(STUDIO_SERVICES[0]);
@@ -127,8 +141,14 @@ export default function OrderForm({
       setSelectedPackageId('');
       setPackageName('');
       setPackagePrice(0);
+      setPackageDescription('');
       setPackageServices([]);
       setPackageDeliverables('');
+      setPhotoVideoDetails('');
+      setAlbumDetails('');
+      setMediaCounts('');
+      setPackageDuration('');
+      setOtherInclusions('');
     }
   }, [editingOrder]);
 
@@ -147,8 +167,14 @@ export default function OrderForm({
     if (!pkgId) {
       setPackageName('');
       setPackagePrice(0);
+      setPackageDescription('');
       setPackageServices([]);
       setPackageDeliverables('');
+      setPhotoVideoDetails('');
+      setAlbumDetails('');
+      setMediaCounts('');
+      setPackageDuration('');
+      setOtherInclusions('');
       return;
     }
 
@@ -162,7 +188,7 @@ export default function OrderForm({
             serviceName: s.serviceName,
             description: s.description || '',
             quantity: Math.max(1, Number(s.quantity) || 1),
-            price: Math.max(0, Number(s.price) || 0)
+            price: 0
           }))
         : [
             {
@@ -170,21 +196,23 @@ export default function OrderForm({
               serviceName: pkg.name,
               description: pkg.description || '',
               quantity: 1,
-              price: Math.max(0, Number(pkg.price) || 0)
+              price: 0
             }
           ];
 
-    const servicesTotal = clonedServices.reduce(
-      (sum, s) => sum + (Number(s.quantity) || 1) * (Number(s.price) || 0),
-      0
-    );
-    const resolvedPrice = pkg.price > 0 ? pkg.price : servicesTotal;
+    const resolvedPrice = Math.max(0, Number(pkg.price) || 0);
     const deliverables = pkg.includedDeliverables || '';
 
     setPackageName(pkg.name);
     setPackagePrice(resolvedPrice);
+    setPackageDescription(pkg.description || '');
     setPackageServices(clonedServices);
     setPackageDeliverables(deliverables);
+    setPhotoVideoDetails(pkg.photoVideoDetails || '');
+    setAlbumDetails(pkg.albumDetails || '');
+    setMediaCounts(pkg.mediaCounts || '');
+    setPackageDuration(pkg.packageDuration || '');
+    setOtherInclusions(pkg.otherInclusions || '');
     setCategory('studio');
 
     // Match closest studio service category button without restricting manual override
@@ -204,12 +232,12 @@ export default function OrderForm({
     }
 
     setTotalAmount(resolvedPrice);
-    setDetails(formatPackageSpecs(pkg.name, clonedServices, deliverables));
+    setDetails(formatPackageSpecs(pkg.name, clonedServices, deliverables, pkg.packageDuration));
   };
 
   const handlePackageServiceChange = (
     idx: number,
-    field: 'serviceName' | 'description' | 'quantity' | 'price',
+    field: 'serviceName' | 'description' | 'quantity',
     value: string | number
   ) => {
     const updatedList = packageServices.map((srv, i) => {
@@ -217,21 +245,9 @@ export default function OrderForm({
       if (field === 'quantity') {
         return { ...srv, quantity: Math.max(1, Number(value) || 1) };
       }
-      if (field === 'price') {
-        return { ...srv, price: Math.max(0, Number(value) || 0) };
-      }
       return { ...srv, [field]: String(value) };
     });
     setPackageServices(updatedList);
-
-    if (field === 'quantity' || field === 'price') {
-      const recalculated = updatedList.reduce(
-        (sum, s) => sum + (Number(s.quantity) || 1) * (Number(s.price) || 0),
-        0
-      );
-      setPackagePrice(recalculated);
-      setTotalAmount(recalculated);
-    }
   };
 
   const addPackageServiceRow = () => {
@@ -248,14 +264,7 @@ export default function OrderForm({
   };
 
   const removePackageServiceRow = (idx: number) => {
-    const updatedList = packageServices.filter((_, i) => i !== idx);
-    setPackageServices(updatedList);
-    const recalculated = updatedList.reduce(
-      (sum, s) => sum + (Number(s.quantity) || 1) * (Number(s.price) || 0),
-      0
-    );
-    setPackagePrice(recalculated);
-    setTotalAmount(recalculated);
+    setPackageServices(prev => prev.filter((_, i) => i !== idx));
   };
 
   const balancePayment = Math.max(0, totalAmount - advancePayment);
@@ -288,7 +297,9 @@ export default function OrderForm({
       return;
     }
 
-    const cleanedServices = packageServices.filter(s => s.serviceName.trim() !== '');
+    const cleanedServices = packageServices
+      .filter(s => s.serviceName.trim() !== '')
+      .map(s => ({ ...s, price: 0 }));
     const hasPackageData = Boolean(selectedPackageId || packageName.trim() || cleanedServices.length > 0);
 
     const orderData: Omit<Order, 'id' | 'orderId' | 'createdAt'> = {
@@ -311,16 +322,28 @@ export default function OrderForm({
             packageId: selectedPackageId || undefined,
             packageName: packageName.trim(),
             packagePrice: Number(packagePrice) || totalAmount,
+            packageDescription: packageDescription.trim(),
             packageServices: cleanedServices,
-            packageDeliverables: packageDeliverables.trim()
+            packageDeliverables: packageDeliverables.trim(),
+            photoVideoDetails: photoVideoDetails.trim(),
+            albumDetails: albumDetails.trim(),
+            mediaCounts: mediaCounts.trim(),
+            packageDuration: packageDuration.trim(),
+            otherInclusions: otherInclusions.trim()
           }
         : editingOrder && (editingOrder.packageId || editingOrder.packageName)
         ? {
             packageId: '',
             packageName: '',
             packagePrice: 0,
+            packageDescription: '',
             packageServices: [],
-            packageDeliverables: ''
+            packageDeliverables: '',
+            photoVideoDetails: '',
+            albumDetails: '',
+            mediaCounts: '',
+            packageDuration: '',
+            otherInclusions: ''
           }
         : {})
     };
@@ -461,7 +484,7 @@ export default function OrderForm({
                 </div>
                 <div>
                   <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
-                    Package Price (₹)
+                    Final Package Price (₹)
                   </label>
                   <input
                     id="form-package-price"
@@ -474,23 +497,85 @@ export default function OrderForm({
                       setTotalAmount(val);
                     }}
                     placeholder="₹0"
-                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold dark:text-white"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-black dark:text-white"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
-                  Package Deliverables (Editable)
-                </label>
-                <input
-                  id="form-package-deliverables"
-                  type="text"
-                  value={packageDeliverables}
-                  onChange={(e) => setPackageDeliverables(e.target.value)}
-                  placeholder="e.g. Album, Pen Drive, Framed Portraits..."
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Photography &amp; Videography Details
+                  </label>
+                  <input
+                    type="text"
+                    value={photoVideoDetails}
+                    onChange={(e) => setPhotoVideoDetails(e.target.value)}
+                    placeholder="Candid, Traditional, Cinematography, Drone..."
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Album Details
+                  </label>
+                  <input
+                    type="text"
+                    value={albumDetails}
+                    onChange={(e) => setAlbumDetails(e.target.value)}
+                    placeholder="e.g. 12x36 Karizma Album"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Photos, Videos &amp; Reels Count
+                  </label>
+                  <input
+                    type="text"
+                    value={mediaCounts}
+                    onChange={(e) => setMediaCounts(e.target.value)}
+                    placeholder="e.g. 500 Photos, 1 Highlight Video, 2 Reels"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Package Duration
+                  </label>
+                  <input
+                    type="text"
+                    value={packageDuration}
+                    onChange={(e) => setPackageDuration(e.target.value)}
+                    placeholder="e.g. 2-Day Coverage"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Important Deliverables
+                  </label>
+                  <input
+                    id="form-package-deliverables"
+                    type="text"
+                    value={packageDeliverables}
+                    onChange={(e) => setPackageDeliverables(e.target.value)}
+                    placeholder="e.g. 12×36 Album, 1 Highlight Video"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                    Other Package Inclusions
+                  </label>
+                  <input
+                    type="text"
+                    value={otherInclusions}
+                    onChange={(e) => setOtherInclusions(e.target.value)}
+                    placeholder="e.g. USB Drive, Framed Portraits"
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs dark:text-white"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -501,7 +586,7 @@ export default function OrderForm({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setDetails(formatPackageSpecs(packageName, packageServices, packageDeliverables))}
+                      onClick={() => setDetails(formatPackageSpecs(packageName, packageServices, packageDeliverables, packageDuration))}
                       className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
                       <RefreshCw className="h-3 w-3" />
@@ -528,14 +613,14 @@ export default function OrderForm({
                       placeholder="Service Name"
                       value={srv.serviceName}
                       onChange={(e) => handlePackageServiceChange(idx, 'serviceName', e.target.value)}
-                      className="sm:col-span-4 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white"
+                      className="sm:col-span-5 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white"
                     />
                     <input
                       type="text"
-                      placeholder="Description"
+                      placeholder="Description / Specs"
                       value={srv.description}
                       onChange={(e) => handlePackageServiceChange(idx, 'description', e.target.value)}
-                      className="sm:col-span-4 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white"
+                      className="sm:col-span-5 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white"
                     />
                     <input
                       type="number"
@@ -544,14 +629,6 @@ export default function OrderForm({
                       value={srv.quantity}
                       onChange={(e) => handlePackageServiceChange(idx, 'quantity', e.target.value)}
                       className="sm:col-span-1 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-center dark:text-white"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="Price"
-                      value={srv.price}
-                      onChange={(e) => handlePackageServiceChange(idx, 'price', e.target.value)}
-                      className="sm:col-span-2 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-right font-bold dark:text-white"
                     />
                     <button
                       type="button"

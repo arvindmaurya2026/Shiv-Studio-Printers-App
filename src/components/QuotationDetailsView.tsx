@@ -23,7 +23,8 @@ import {
   Phone,
   Save,
   AlertTriangle,
-  FileCheck2
+  FileCheck2,
+  Check
 } from 'lucide-react';
 import {
   Quotation,
@@ -59,8 +60,6 @@ const JOURNEY_STEPS: QuotationStatus[] = [
   'Draft',
   'Sent',
   'Viewed',
-  'Countered',
-  'Revised',
   'Accepted',
   'Booked'
 ];
@@ -280,7 +279,21 @@ export default function QuotationDetailsView({
   const totalEventExpenses = customExpensesTotal + studioExpensesTotal;
 
   const effectiveStatus: QuotationStatus = quotation.linkedOrderId ? 'Booked' : quotation.status;
-  const activeStepIndex = JOURNEY_STEPS.indexOf(effectiveStatus);
+  const activeStepIndex =
+    effectiveStatus === 'Countered' || effectiveStatus === 'Revised'
+      ? 2
+      : JOURNEY_STEPS.indexOf(effectiveStatus);
+
+  const isPackageQuote = Boolean(
+    quotation.sourcePackageId ||
+      quotation.photoVideoDetails ||
+      quotation.albumDetails ||
+      quotation.mediaCounts ||
+      quotation.packageDuration ||
+      quotation.otherInclusions ||
+      quotation.sourceType === 'package' ||
+      (quotation.packageName && quotation.sourceType !== 'manual' && (quotation.items || []).every(it => (Number(it.price) || 0) === 0))
+  );
 
   const handleWhatsAppShare = () => {
     const cleanPhone = (quotation.customerMobile || '').replace(/\D/g, '');
@@ -293,21 +306,33 @@ export default function QuotationDetailsView({
       )
       .join('\n');
 
+    const includedServicesNames = (quotation.items || [])
+      .map(item => `${item.serviceName}${item.quantity > 1 ? ` (×${item.quantity})` : ''}`)
+      .filter(Boolean)
+      .join(', ');
+
     const itemLines = (quotation.items || [])
       .map((item, idx) => `${idx + 1}. ${item.serviceName} (${item.quantity} × ₹${item.price.toLocaleString('en-IN')}) = ₹${item.total.toLocaleString('en-IN')}`)
       .join('\n');
+
+    const servicesSection = isPackageQuote
+      ? `• *Package:* ${quotation.packageName || 'Studio Package'}\n` +
+        (includedServicesNames ? `• *Includes:* ${includedServicesNames}\n` : '') +
+        (quotation.includedDeliverables ? `• *Deliverables:* ${quotation.includedDeliverables}\n` : '') +
+        `• *Final Price:* ₹${totalAmount.toLocaleString('en-IN')}\n\n`
+      : (quotation.packageName ? `• *Package:* ${quotation.packageName}${quotation.isCustomPackage ? ' (Custom)' : ''}\n` : '') +
+        `*Services Included:*\n${itemLines}\n\n`;
 
     const message =
       `*${(settings.businessName || 'SHIV STUDIO & PRINTERS').toUpperCase()}*\n` +
       `📄 *QUOTATION: ${quotation.quotationNo}* (v${quotation.version || 1})\n\n` +
       `Dear *${quotation.customerName}*,\n` +
-      `Here are the complete details for your photography quotation:\n\n` +
-      (quotation.packageName ? `• *Package:* ${quotation.packageName}${quotation.isCustomPackage ? ' (Custom)' : ''}\n` : '') +
+      `Here are the details for your photography quotation:\n\n` +
       `• *Valid Until:* ${quotation.validUntil}\n` +
       `• *Status:* ${effectiveStatus}\n\n` +
       `*Event Schedule:*\n${eventsText}\n\n` +
-      `*Services Included:*\n${itemLines}\n\n` +
-      `• *Subtotal:* ₹${quotation.subtotal.toLocaleString('en-IN')}\n` +
+      servicesSection +
+      (!isPackageQuote ? `• *Subtotal:* ₹${quotation.subtotal.toLocaleString('en-IN')}\n` : '') +
       (quotation.discount > 0 ? `• *Discount:* -₹${quotation.discount.toLocaleString('en-IN')}\n` : '') +
       `• *Grand Total:* ₹${totalAmount.toLocaleString('en-IN')}\n` +
       `• *Paid Amount:* ₹${paidAmount.toLocaleString('en-IN')}\n` +
@@ -518,21 +543,17 @@ export default function QuotationDetailsView({
         )}
 
         {/* Journey Status & Progress Indicator */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
-                Quotation Journey Status
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Quotation Status Journey
               </span>
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {effectiveStatus === 'Rejected'
-                  ? 'Client declined this quotation.'
-                  : effectiveStatus === 'Expired'
-                  ? 'Quotation validity period has elapsed.'
-                  : quotation.linkedOrderId
-                  ? `Converted & locked to Booking ${quotation.linkedOrderId}`
-                  : `Current milestone: ${effectiveStatus}`}
-              </p>
+              {(effectiveStatus === 'Countered' || effectiveStatus === 'Revised') && (
+                <span className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border ${statusBadgeStyle(effectiveStatus)}`}>
+                  {effectiveStatus}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -579,36 +600,68 @@ export default function QuotationDetailsView({
               </span>
             </div>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
-              {JOURNEY_STEPS.map((step, index) => {
-                const isCompleted = activeStepIndex >= index;
-                const isCurrent = effectiveStatus === step;
-                return (
-                  <button
-                    key={step}
-                    type="button"
-                    disabled={Boolean(quotation.linkedOrderId) || step === 'Booked'}
-                    onClick={() => {
-                      if (!quotation.linkedOrderId && step !== 'Booked') {
-                        onStatusChange(quotation, step);
-                      }
-                    }}
-                    className={`p-2 rounded-xl border text-left transition-all ${
-                      isCurrent
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : isCompleted
-                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-slate-50 dark:bg-slate-850/60 border-slate-200/80 dark:border-slate-800 text-slate-400'
-                    } ${!quotation.linkedOrderId && step !== 'Booked' ? 'cursor-pointer hover:opacity-90' : 'cursor-default'}`}
-                  >
-                    <div className="flex items-center justify-between text-[10px] font-black uppercase">
-                      <span>0{index + 1}</span>
-                      {isCompleted && <CheckCircle2 className="h-3 w-3" />}
+            <div className="px-2 sm:px-6 pb-1">
+              <div className="flex items-start justify-between w-full">
+                {JOURNEY_STEPS.map((step, index) => {
+                  const isCompleted = activeStepIndex >= index;
+                  const isPrevLineDone = index > 0 && activeStepIndex >= index;
+                  const isNextLineDone = index < JOURNEY_STEPS.length - 1 && activeStepIndex > index;
+                  const canClick = !quotation.linkedOrderId && step !== 'Booked';
+
+                  return (
+                    <div key={step} className="flex-1 flex flex-col items-center relative">
+                      {/* Left half connector */}
+                      {index > 0 && (
+                        <div
+                          className={`absolute top-4 sm:top-4.5 right-1/2 left-0 h-0.5 transition-colors ${
+                            isPrevLineDone ? 'bg-blue-600 dark:bg-blue-500' : 'bg-slate-200 dark:bg-slate-700'
+                          }`}
+                        />
+                      )}
+                      {/* Right half connector */}
+                      {index < JOURNEY_STEPS.length - 1 && (
+                        <div
+                          className={`absolute top-4 sm:top-4.5 left-1/2 right-0 h-0.5 transition-colors ${
+                            isNextLineDone ? 'bg-blue-600 dark:bg-blue-500' : 'bg-slate-200 dark:bg-slate-700'
+                          }`}
+                        />
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={!canClick}
+                        onClick={() => {
+                          if (canClick) {
+                            onStatusChange(quotation, step);
+                          }
+                        }}
+                        title={canClick ? `Mark as ${step}` : step}
+                        className={`relative z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all ${
+                          isCompleted
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 text-slate-400'
+                        } ${canClick ? 'cursor-pointer hover:scale-105' : 'cursor-default'}`}
+                      >
+                        {isCompleted ? (
+                          <Check className="h-4 w-4 stroke-[2.75]" />
+                        ) : (
+                          <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />
+                        )}
+                      </button>
+
+                      <span
+                        className={`mt-2 text-[11px] sm:text-xs font-extrabold text-center ${
+                          isCompleted
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        {step}
+                      </span>
                     </div>
-                    <span className="block text-[11px] font-extrabold mt-0.5 truncate">{step}</span>
-                  </button>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -825,14 +878,65 @@ export default function QuotationDetailsView({
               </span>
             </div>
 
+            {(quotation.packageDescription ||
+              quotation.packageDuration ||
+              quotation.mediaCounts ||
+              quotation.photoVideoDetails ||
+              quotation.albumDetails ||
+              quotation.otherInclusions) && (
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850/70 border border-slate-200/70 dark:border-slate-800 space-y-2 text-xs">
+                {quotation.packageDescription && (
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">{quotation.packageDescription}</p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                  {quotation.packageDuration && (
+                    <div>
+                      <span className="font-extrabold text-slate-400 uppercase text-[10px] block">Duration</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{quotation.packageDuration}</span>
+                    </div>
+                  )}
+                  {quotation.mediaCounts && (
+                    <div>
+                      <span className="font-extrabold text-slate-400 uppercase text-[10px] block">Photos / Videos / Reels</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{quotation.mediaCounts}</span>
+                    </div>
+                  )}
+                  {quotation.photoVideoDetails && (
+                    <div>
+                      <span className="font-extrabold text-slate-400 uppercase text-[10px] block">Photography &amp; Videography</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{quotation.photoVideoDetails}</span>
+                    </div>
+                  )}
+                  {quotation.albumDetails && (
+                    <div>
+                      <span className="font-extrabold text-slate-400 uppercase text-[10px] block">Album Details</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{quotation.albumDetails}</span>
+                    </div>
+                  )}
+                  {quotation.otherInclusions && (
+                    <div className="sm:col-span-2">
+                      <span className="font-extrabold text-slate-400 uppercase text-[10px] block">Other Inclusions</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{quotation.otherInclusions}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
                     <th className="py-2.5 pr-3">Service</th>
                     <th className="py-2.5 text-center w-16">Qty</th>
-                    <th className="py-2.5 text-right w-24">Rate</th>
-                    <th className="py-2.5 text-right w-28">Total</th>
+                    {isPackageQuote ? (
+                      <th className="py-2.5 text-right w-28">Status</th>
+                    ) : (
+                      <>
+                        <th className="py-2.5 text-right w-24">Rate</th>
+                        <th className="py-2.5 text-right w-28">Total</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -845,12 +949,22 @@ export default function QuotationDetailsView({
                         )}
                       </td>
                       <td className="py-3 text-center font-bold text-slate-600 dark:text-slate-300">{item.quantity}</td>
-                      <td className="py-3 text-right font-semibold text-slate-600 dark:text-slate-300">
-                        ₹{item.price.toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3 text-right font-black text-slate-900 dark:text-white">
-                        ₹{item.total.toLocaleString('en-IN')}
-                      </td>
+                      {isPackageQuote ? (
+                        <td className="py-3 text-right">
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase">
+                            Included
+                          </span>
+                        </td>
+                      ) : (
+                        <>
+                          <td className="py-3 text-right font-semibold text-slate-600 dark:text-slate-300">
+                            ₹{item.price.toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3 text-right font-black text-slate-900 dark:text-white">
+                            ₹{item.total.toLocaleString('en-IN')}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>

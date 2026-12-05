@@ -32,8 +32,14 @@ export interface Order {
   packageId?: string;
   packageName?: string;
   packagePrice?: number;
+  packageDescription?: string;
   packageServices?: PackageServiceItem[];
   packageDeliverables?: string;
+  photoVideoDetails?: string;
+  albumDetails?: string;
+  mediaCounts?: string;
+  packageDuration?: string;
+  otherInclusions?: string;
   createdAt: string;
 }
 
@@ -95,6 +101,11 @@ export interface StudioPackage {
   price: number;
   includedServices: PackageServiceItem[];
   includedDeliverables: string;
+  photoVideoDetails?: string;
+  albumDetails?: string;
+  mediaCounts?: string;
+  packageDuration?: string;
+  otherInclusions?: string;
   validity: string;
   termsAndConditions: string;
   status: PackageStatus;
@@ -163,8 +174,14 @@ export interface Quotation {
   sourceType: 'package' | 'custom' | 'manual';
   sourcePackageId?: string;
   packageName?: string;
+  packageDescription?: string;
   isCustomPackage: boolean;
   includedDeliverables?: string;
+  photoVideoDetails?: string;
+  albumDetails?: string;
+  mediaCounts?: string;
+  packageDuration?: string;
+  otherInclusions?: string;
   items: QuotationItem[];
   subtotal: number;
   discount: number;

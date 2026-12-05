@@ -654,8 +654,17 @@ export async function convertQuotationToOrder(params: {
       .filter(Boolean)
       .join(' | ');
 
+    const hasPkg = Boolean(quotData.sourcePackageId || (quotData.packageName && quotData.sourceType !== 'manual'));
+    const mappedPkgServices = (quotData.items || []).map((item, idx) => ({
+      id: item.id || `ord_srv_${idx}`,
+      serviceName: item.serviceName,
+      description: item.description || '',
+      quantity: item.quantity || 1,
+      price: item.price || 0
+    }));
+
     const now = new Date().toISOString();
-    const orderPayload: Omit<Order, 'id'> = {
+    const orderPayload: Omit<Order, 'id'> = stripUndefined({
       orderId,
       customerId: quotData.customerId,
       customerName: quotData.customerName,
@@ -673,8 +682,23 @@ export async function convertQuotationToOrder(params: {
       notes: `Auto-booked from Quotation ${quotData.quotationNo}${quotData.notes ? ` — ${quotData.notes}` : ''}`,
       sourceQuotationId: quotationId,
       sourceQuotationNo: quotData.quotationNo,
+      ...(hasPkg
+        ? {
+            packageId: quotData.sourcePackageId,
+            packageName: quotData.packageName,
+            packagePrice: quotData.finalAmount,
+            packageDescription: quotData.packageDescription,
+            packageServices: mappedPkgServices,
+            packageDeliverables: quotData.includedDeliverables,
+            photoVideoDetails: quotData.photoVideoDetails,
+            albumDetails: quotData.albumDetails,
+            mediaCounts: quotData.mediaCounts,
+            packageDuration: quotData.packageDuration,
+            otherInclusions: quotData.otherInclusions
+          }
+        : {}),
       createdAt: now
-    };
+    });
 
     transaction.set(newOrderRef, orderPayload);
     transaction.update(quotRef, {

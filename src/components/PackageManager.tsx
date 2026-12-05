@@ -12,7 +12,10 @@ import {
   FileCheck2,
   Layers,
   Clock,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Camera,
+  BookOpen,
+  Film
 } from 'lucide-react';
 import { StudioPackage, PackageServiceItem, PackageStatus, BusinessSettings } from '../types';
 import { addPackage, updatePackage, deletePackage } from '../dbService';
@@ -62,6 +65,11 @@ export default function PackageManager({
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState<number>(0);
   const [includedServices, setIncludedServices] = useState<PackageServiceItem[]>([createEmptyService()]);
+  const [photoVideoDetails, setPhotoVideoDetails] = useState('');
+  const [albumDetails, setAlbumDetails] = useState('');
+  const [mediaCounts, setMediaCounts] = useState('');
+  const [packageDuration, setPackageDuration] = useState('');
+  const [otherInclusions, setOtherInclusions] = useState('');
   const [includedDeliverables, setIncludedDeliverables] = useState('');
   const [validity, setValidity] = useState('30 Days from Quotation Date');
   const [termsAndConditions, setTermsAndConditions] = useState(settings.termsAndConditions || '');
@@ -74,6 +82,11 @@ export default function PackageManager({
     setDescription('');
     setPrice(0);
     setIncludedServices([createEmptyService()]);
+    setPhotoVideoDetails('');
+    setAlbumDetails('');
+    setMediaCounts('');
+    setPackageDuration('');
+    setOtherInclusions('');
     setIncludedDeliverables('');
     setValidity('30 Days from Quotation Date');
     setTermsAndConditions(settings.termsAndConditions || '');
@@ -94,9 +107,14 @@ export default function PackageManager({
     setPrice(pkg.price || 0);
     setIncludedServices(
       pkg.includedServices && pkg.includedServices.length > 0
-        ? pkg.includedServices.map(s => ({ ...s }))
+        ? pkg.includedServices.map(s => ({ ...s, price: 0 }))
         : [createEmptyService()]
     );
+    setPhotoVideoDetails(pkg.photoVideoDetails || '');
+    setAlbumDetails(pkg.albumDetails || '');
+    setMediaCounts(pkg.mediaCounts || '');
+    setPackageDuration(pkg.packageDuration || '');
+    setOtherInclusions(pkg.otherInclusions || '');
     setIncludedDeliverables(pkg.includedDeliverables || '');
     setValidity(pkg.validity || '30 Days');
     setTermsAndConditions(pkg.termsAndConditions || '');
@@ -107,7 +125,7 @@ export default function PackageManager({
 
   const handleServiceChange = (
     idx: number,
-    field: keyof PackageServiceItem,
+    field: 'serviceName' | 'description' | 'quantity',
     value: string | number
   ) => {
     setIncludedServices(prev =>
@@ -124,11 +142,6 @@ export default function PackageManager({
     setIncludedServices(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const servicesSum = includedServices.reduce(
-    (sum, srv) => sum + (Number(srv.quantity) || 0) * (Number(srv.price) || 0),
-    0
-  );
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -139,15 +152,20 @@ export default function PackageManager({
       return;
     }
 
-    const cleanedServices = includedServices.filter(s => s.serviceName.trim() !== '');
+    const cleanedServices = includedServices
+      .filter(s => s.serviceName.trim() !== '')
+      .map(s => ({
+        ...s,
+        price: 0 // Single final package price is used; individual services do not carry prices
+      }));
+
     if (cleanedServices.length === 0) {
       setError('Please include at least one service with a Service Name.');
       return;
     }
 
-    const finalPrice = price > 0 ? price : servicesSum;
-    if (finalPrice <= 0) {
-      setError('Package Price must be greater than ₹0.');
+    if (!price || price <= 0) {
+      setError('Final Package Price must be greater than ₹0.');
       return;
     }
 
@@ -157,8 +175,13 @@ export default function PackageManager({
         name: name.trim(),
         category: category.trim(),
         description: description.trim(),
-        price: finalPrice,
+        price: Number(price),
         includedServices: cleanedServices,
+        photoVideoDetails: photoVideoDetails.trim(),
+        albumDetails: albumDetails.trim(),
+        mediaCounts: mediaCounts.trim(),
+        packageDuration: packageDuration.trim(),
+        otherInclusions: otherInclusions.trim(),
         includedDeliverables: includedDeliverables.trim(),
         validity: validity.trim(),
         termsAndConditions: termsAndConditions.trim(),
@@ -170,7 +193,7 @@ export default function PackageManager({
         setSuccess(`Package "${payload.name}" updated. Existing quotations & bookings keep their original pricing.`);
       } else {
         await addPackage(payload);
-        setSuccess(`Package "${payload.name}" created and ready for Quotations.`);
+        setSuccess(`Package "${payload.name}" created with Final Price ₹${payload.price.toLocaleString('en-IN')}.`);
       }
 
       setShowForm(false);
@@ -232,7 +255,7 @@ export default function PackageManager({
             <span>Photography &amp; Studio Packages</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Manage standardized packages ({activeCount} Active / {packages.length} Total). Price edits never alter past quotations.
+            Manage packages ({activeCount} Active / {packages.length} Total) with complete studio details and one final price.
           </p>
         </div>
 
@@ -271,9 +294,10 @@ export default function PackageManager({
               <Sparkles className="h-4.5 w-4.5 text-amber-500" />
               <span>{editingPkg ? `Edit Package: ${editingPkg.name}` : 'Create Studio Package'}</span>
             </h3>
-            <span className="text-[10px] text-slate-400 font-bold">Reusable in Quotations</span>
+            <span className="text-[10px] text-slate-400 font-bold">Single Final Price Package</span>
           </div>
 
+          {/* 1. Core Info */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Name *</label>
@@ -281,7 +305,7 @@ export default function PackageManager({
                 id="pkg-name-input"
                 type="text"
                 required
-                placeholder="e.g. Royal Wedding Package"
+                placeholder="e.g. Wedding Premium Package"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
@@ -328,13 +352,18 @@ export default function PackageManager({
             />
           </div>
 
-          {/* Included Services Builder */}
+          {/* 2. Included Services (No individual service pricing) */}
           <div className="space-y-3 bg-slate-50 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-                <Layers className="h-4 w-4 text-amber-500" />
-                <span>Included Services *</span>
-              </h4>
+              <div>
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+                  <Layers className="h-4 w-4 text-amber-500" />
+                  <span>Included Services *</span>
+                </h4>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  List all included services and quantities — only one final package price applies below.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={addServiceRow}
@@ -351,7 +380,7 @@ export default function PackageManager({
                   key={srv.id}
                   className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800"
                 >
-                  <div className="md:col-span-4">
+                  <div className="md:col-span-5">
                     <label className="block text-[10px] text-slate-400 mb-1">Service Name *</label>
                     <input
                       type="text"
@@ -362,11 +391,11 @@ export default function PackageManager({
                       className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
                     />
                   </div>
-                  <div className="md:col-span-4">
-                    <label className="block text-[10px] text-slate-400 mb-1">Description</label>
+                  <div className="md:col-span-5">
+                    <label className="block text-[10px] text-slate-400 mb-1">Coverage / Specs</label>
                     <input
                       type="text"
-                      placeholder="Coverage details / specs"
+                      placeholder="Coverage details or notes"
                       value={srv.description}
                       onChange={(e) => handleServiceChange(idx, 'description', e.target.value)}
                       className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
@@ -379,17 +408,7 @@ export default function PackageManager({
                       min={1}
                       value={srv.quantity}
                       onChange={(e) => handleServiceChange(idx, 'quantity', Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-[10px] text-slate-400 mb-1">Unit Price (₹)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={srv.price}
-                      onChange={(e) => handleServiceChange(idx, 'price', Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
+                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white text-center"
                     />
                   </div>
                   <div className="md:col-span-1 flex items-end justify-end pt-4">
@@ -406,24 +425,84 @@ export default function PackageManager({
                 </div>
               ))}
             </div>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-[11px]">
-              <span className="text-slate-500">
-                Services Total Value: <strong className="text-slate-800 dark:text-white">₹{servicesSum.toLocaleString('en-IN')}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setPrice(servicesSum)}
-                className="text-indigo-600 dark:text-amber-400 font-bold hover:underline cursor-pointer"
-              >
-                Use Services Sum as Package Price
-              </button>
+          {/* 3. Complete Package Specifications */}
+          <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+              <Camera className="h-4 w-4 text-amber-500" />
+              <span>Complete Package Specifications</span>
+            </h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Photography &amp; Videography Details</label>
+                <textarea
+                  id="pkg-photo-video-input"
+                  rows={2}
+                  placeholder="e.g. 2 Candid Photographers, 1 Traditional Videographer, 1 Cinematographer, 4K Drone"
+                  value={photoVideoDetails}
+                  onChange={(e) => setPhotoVideoDetails(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Album Details</label>
+                <textarea
+                  id="pkg-album-input"
+                  rows={2}
+                  placeholder="e.g. 12x36 40-Page Karizma Matte Finish Album with Padded Box"
+                  value={albumDetails}
+                  onChange={(e) => setAlbumDetails(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Number of Photos, Videos, or Reels</label>
+                <input
+                  id="pkg-media-counts-input"
+                  type="text"
+                  placeholder="e.g. 500 Edited Photos, 1 Full HD Video, 1 Highlight Video, 3 Reels"
+                  value={mediaCounts}
+                  onChange={(e) => setMediaCounts(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Duration</label>
+                <input
+                  id="pkg-duration-input"
+                  type="text"
+                  placeholder="e.g. 2-Day Coverage / Full Event Day (10 Hours)"
+                  value={packageDuration}
+                  onChange={(e) => setPackageDuration(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Other Package Inclusions</label>
+                <input
+                  id="pkg-other-inclusions-input"
+                  type="text"
+                  placeholder="e.g. 64GB USB Pen Drive, Online Cloud Gallery, 2 Framed Portraits (12x18)"
+                  value={otherInclusions}
+                  onChange={(e) => setOtherInclusions(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
             </div>
           </div>
 
+          {/* 4. Final Package Price & Validity */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Price (₹) *</label>
+            <div className="bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-200/80 dark:border-indigo-800/60 p-3.5 rounded-2xl">
+              <label className="block text-amber-800 dark:text-indigo-300 font-extrabold uppercase text-[10px] tracking-wider mb-1">
+                Final Package Price (₹) *
+              </label>
               <input
                 id="pkg-price-input"
                 type="number"
@@ -431,12 +510,15 @@ export default function PackageManager({
                 required
                 value={price || ''}
                 onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
-                placeholder="e.g. 45000"
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white font-black text-sm"
+                placeholder="e.g. 50000"
+                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-indigo-700 rounded-xl dark:text-white font-black text-base"
               />
+              <span className="text-[10px] text-amber-700 dark:text-indigo-300 block mt-1">
+                One single final price for the entire package
+              </span>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="md:col-span-2 flex flex-col justify-center">
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Validity</label>
               <input
                 id="pkg-validity-input"
@@ -451,11 +533,11 @@ export default function PackageManager({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Included Deliverables</label>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">Important Deliverables Summary</label>
               <textarea
                 id="pkg-deliverables-input"
                 rows={3}
-                placeholder="e.g. 1 Hardcover 40-Page Album, 1 Pen Drive, 2 Framed Prints..."
+                placeholder="e.g. 12×36 Album, 1 Highlight Video, Full Event Video on USB"
                 value={includedDeliverables}
                 onChange={(e) => setIncludedDeliverables(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
@@ -538,7 +620,7 @@ export default function PackageManager({
             <div className="md:col-span-2 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-12 text-center text-slate-400">
               <Package className="h-10 w-10 mx-auto opacity-30 mb-2" />
               <p className="font-extrabold uppercase text-xs">No Packages Found</p>
-              <p className="text-xs mt-1">Add a photography or printing package to speed up quotation creation.</p>
+              <p className="text-xs mt-1">Add a photography or printing package to speed up quotation and booking creation.</p>
             </div>
           ) : (
             filteredPackages.map(pkg => (
@@ -558,6 +640,9 @@ export default function PackageManager({
                     </div>
 
                     <div className="text-right shrink-0">
+                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                        Final Price
+                      </span>
                       <p className="text-xl font-black text-slate-800 dark:text-white">
                         ₹{pkg.price.toLocaleString('en-IN')}
                       </p>
@@ -587,24 +672,70 @@ export default function PackageManager({
                     </p>
                   )}
 
-                  {/* Included Services list */}
+                  {/* Included Services list (No individual prices) */}
                   <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1.5">
                     <p className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
                       Included Services ({pkg.includedServices?.length || 0})
                     </p>
                     <ul className="space-y-1 text-xs">
                       {(pkg.includedServices || []).map((srv, idx) => (
-                        <li key={srv.id || idx} className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300">
-                          <span className="truncate">
-                            • {srv.serviceName} <span className="text-slate-400 text-[10px]">×{srv.quantity}</span>
-                          </span>
-                          <span className="font-bold shrink-0 text-slate-800 dark:text-white">
-                            ₹{(srv.price * srv.quantity).toLocaleString('en-IN')}
+                        <li key={srv.id || idx} className="flex items-start justify-between gap-2 text-slate-700 dark:text-slate-300">
+                          <div>
+                            <span className="font-bold">• {srv.serviceName}</span>
+                            {srv.description && (
+                              <span className="text-slate-400 text-[11px]"> — {srv.description}</span>
+                            )}
+                          </div>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                            Qty: {srv.quantity}
                           </span>
                         </li>
                       ))}
                     </ul>
                   </div>
+
+                  {/* Complete Package Details */}
+                  {(pkg.photoVideoDetails || pkg.albumDetails || pkg.mediaCounts || pkg.packageDuration || pkg.otherInclusions) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] bg-slate-50/60 dark:bg-slate-850/40 border border-slate-100 dark:border-slate-800/80 rounded-xl p-3">
+                      {pkg.packageDuration && (
+                        <p className="text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3 text-amber-500" /> Duration:
+                          </strong>{' '}
+                          {pkg.packageDuration}
+                        </p>
+                      )}
+                      {pkg.mediaCounts && (
+                        <p className="text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <Film className="h-3 w-3 text-amber-500" /> Photos/Videos:
+                          </strong>{' '}
+                          {pkg.mediaCounts}
+                        </p>
+                      )}
+                      {pkg.photoVideoDetails && (
+                        <p className="sm:col-span-2 text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <Camera className="h-3 w-3 text-amber-500" /> Photo &amp; Video:
+                          </strong>{' '}
+                          {pkg.photoVideoDetails}
+                        </p>
+                      )}
+                      {pkg.albumDetails && (
+                        <p className="sm:col-span-2 text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white inline-flex items-center gap-1">
+                            <BookOpen className="h-3 w-3 text-amber-500" /> Album:
+                          </strong>{' '}
+                          {pkg.albumDetails}
+                        </p>
+                      )}
+                      {pkg.otherInclusions && (
+                        <p className="sm:col-span-2 text-slate-600 dark:text-slate-300">
+                          <strong className="text-slate-800 dark:text-white">Other Inclusions:</strong> {pkg.otherInclusions}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {pkg.includedDeliverables && (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">

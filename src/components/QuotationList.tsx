@@ -170,6 +170,13 @@ export default function QuotationList({
   const [packageMode, setPackageMode] = useState<'package' | 'custom_from_pkg' | 'custom_new'>('package');
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [packageName, setPackageName] = useState('');
+  const [packageDescription, setPackageDescription] = useState('');
+  const [photoVideoDetails, setPhotoVideoDetails] = useState('');
+  const [albumDetails, setAlbumDetails] = useState('');
+  const [mediaCounts, setMediaCounts] = useState('');
+  const [packageDuration, setPackageDuration] = useState('');
+  const [otherInclusions, setOtherInclusions] = useState('');
+  const [packageFinalPrice, setPackageFinalPrice] = useState<number>(0);
   const [includedDeliverables, setIncludedDeliverables] = useState('');
   const [items, setItems] = useState<QuotationItem[]>([createEmptyItem()]);
   const [discount, setDiscount] = useState<number>(0);
@@ -188,19 +195,25 @@ export default function QuotationList({
     setSelectedPackageId(pkg.id);
     setPackageMode(customize ? 'custom_from_pkg' : 'package');
     setPackageName(customize ? `${pkg.name} (Custom)` : pkg.name);
+    setPackageDescription(pkg.description || '');
+    setPhotoVideoDetails(pkg.photoVideoDetails || '');
+    setAlbumDetails(pkg.albumDetails || '');
+    setMediaCounts(pkg.mediaCounts || '');
+    setPackageDuration(pkg.packageDuration || '');
+    setOtherInclusions(pkg.otherInclusions || '');
+    setPackageFinalPrice(Math.max(0, Number(pkg.price) || 0));
     setIncludedDeliverables(pkg.includedDeliverables || '');
     setTermsAndConditions(pkg.termsAndConditions || settings.termsAndConditions || '');
 
     const mappedItems: QuotationItem[] = (pkg.includedServices || []).map((srv, idx) => {
       const qty = Math.max(1, Number(srv.quantity) || 1);
-      const pr = Math.max(0, Number(srv.price) || 0);
       return {
         id: `qitem_${Date.now()}_${idx}`,
         serviceName: srv.serviceName,
         description: srv.description || '',
         quantity: qty,
-        price: pr,
-        total: qty * pr
+        price: 0,
+        total: 0
       };
     });
 
@@ -210,18 +223,13 @@ export default function QuotationList({
         serviceName: pkg.name,
         description: pkg.description || '',
         quantity: 1,
-        price: pkg.price,
-        total: pkg.price
+        price: 0,
+        total: 0
       }
     ];
 
     setItems(finalItems);
-    const itemsSum = finalItems.reduce((s, it) => s + it.total, 0);
-    if (pkg.price > 0 && itemsSum > pkg.price) {
-      setDiscount(itemsSum - pkg.price);
-    } else {
-      setDiscount(0);
-    }
+    setDiscount(0);
   };
 
   // Handle jump from PackageManager
@@ -248,6 +256,13 @@ export default function QuotationList({
     setPackageMode('package');
     setSelectedPackageId('');
     setPackageName('');
+    setPackageDescription('');
+    setPhotoVideoDetails('');
+    setAlbumDetails('');
+    setMediaCounts('');
+    setPackageDuration('');
+    setOtherInclusions('');
+    setPackageFinalPrice(0);
     setIncludedDeliverables('');
     setItems([createEmptyItem()]);
     setDiscount(0);
@@ -258,6 +273,13 @@ export default function QuotationList({
   };
 
   const openEditForm = (q: Quotation) => {
+    const resolvedMode: 'package' | 'custom_from_pkg' | 'custom_new' =
+      q.sourceType === 'package'
+        ? 'package'
+        : q.sourcePackageId || q.photoVideoDetails || q.albumDetails || q.packageDuration || q.mediaCounts || q.otherInclusions
+        ? 'custom_from_pkg'
+        : 'custom_new';
+
     setEditingQuotation(q);
     setSelectedCustomerId(q.customerId);
     setQuotationDate(q.quotationDate);
@@ -270,15 +292,16 @@ export default function QuotationList({
         ? q.eventSchedule.map(ev => ({ ...ev }))
         : []
     );
-    setPackageMode(
-      q.sourceType === 'package'
-        ? 'package'
-        : q.sourcePackageId
-        ? 'custom_from_pkg'
-        : 'custom_new'
-    );
+    setPackageMode(resolvedMode);
     setSelectedPackageId(q.sourcePackageId || '');
     setPackageName(q.packageName || '');
+    setPackageDescription(q.packageDescription || '');
+    setPhotoVideoDetails(q.photoVideoDetails || '');
+    setAlbumDetails(q.albumDetails || '');
+    setMediaCounts(q.mediaCounts || '');
+    setPackageDuration(q.packageDuration || '');
+    setOtherInclusions(q.otherInclusions || '');
+    setPackageFinalPrice(Math.max(0, Number(q.subtotal) || 0));
     setIncludedDeliverables(q.includedDeliverables || '');
     setItems(
       q.items && q.items.length > 0
@@ -364,7 +387,10 @@ export default function QuotationList({
   };
 
   // Calculations
-  const subtotal = items.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
+  const isPackagePriceMode = packageMode !== 'custom_new';
+  const subtotal = isPackagePriceMode
+    ? Math.max(0, Number(packageFinalPrice) || 0)
+    : items.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
   const safeDiscount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
   const finalAmount = Math.max(0, subtotal - safeDiscount);
   const safeAdvance = Math.min(finalAmount, Math.max(0, Number(advanceAmount) || 0));
@@ -421,6 +447,10 @@ export default function QuotationList({
     const cleanedSchedule = eventSchedule.filter(ev => ev.eventName.trim() !== '');
     const resolvedLocation = eventLocation.trim() || cleanedSchedule[0]?.location || customerObj.address || '';
 
+    const normalizedItems = isPackagePriceMode
+      ? validItems.map(it => ({ ...it, price: 0, total: 0 }))
+      : validItems;
+
     setLoading(true);
     try {
       const payload = {
@@ -437,9 +467,15 @@ export default function QuotationList({
         sourceType: packageMode === 'package' ? ('package' as const) : ('custom' as const),
         sourcePackageId: selectedPackageId || undefined,
         packageName: packageName.trim() || undefined,
+        packageDescription: packageDescription.trim() || undefined,
         isCustomPackage: packageMode !== 'package',
         includedDeliverables: includedDeliverables.trim(),
-        items: validItems,
+        photoVideoDetails: photoVideoDetails.trim() || undefined,
+        albumDetails: albumDetails.trim() || undefined,
+        mediaCounts: mediaCounts.trim() || undefined,
+        packageDuration: packageDuration.trim() || undefined,
+        otherInclusions: otherInclusions.trim() || undefined,
+        items: normalizedItems,
         subtotal,
         discount: safeDiscount,
         finalAmount,
@@ -500,8 +536,14 @@ export default function QuotationList({
         sourceType: q.sourceType,
         sourcePackageId: q.sourcePackageId,
         packageName: q.packageName,
+        packageDescription: q.packageDescription,
         isCustomPackage: q.isCustomPackage,
         includedDeliverables: q.includedDeliverables || '',
+        photoVideoDetails: q.photoVideoDetails,
+        albumDetails: q.albumDetails,
+        mediaCounts: q.mediaCounts,
+        packageDuration: q.packageDuration,
+        otherInclusions: q.otherInclusions,
         items: (q.items || []).map(it => ({ ...it })),
         subtotal: q.subtotal,
         discount: q.discount,
@@ -1032,6 +1074,89 @@ export default function QuotationList({
                 />
               </div>
             </div>
+
+            {isPackagePriceMode && (
+              <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1">Single Final Package Price (₹) *</label>
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      placeholder="e.g. 45000"
+                      value={packageFinalPrice || ''}
+                      onChange={(e) => setPackageFinalPrice(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-indigo-700 rounded-xl dark:text-white font-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Duration</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 2 Days / 1 Full Event"
+                      value={packageDuration}
+                      onChange={(e) => setPackageDuration(e.target.value)}
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1">Number of Photos / Videos / Reels</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 300 Edited Photos, 1 Full Film, 3 Reels"
+                      value={mediaCounts}
+                      onChange={(e) => setMediaCounts(e.target.value)}
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Description (Saved in App Details)</label>
+                  <input
+                    type="text"
+                    placeholder="Overall coverage overview..."
+                    value={packageDescription}
+                    onChange={(e) => setPackageDescription(e.target.value)}
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1">Photography &amp; Videography Details</label>
+                    <input
+                      type="text"
+                      placeholder="Candid, Traditional, Drone..."
+                      value={photoVideoDetails}
+                      onChange={(e) => setPhotoVideoDetails(e.target.value)}
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1">Album Details</label>
+                    <input
+                      type="text"
+                      placeholder="12x36 40-Sheet Karizma Album"
+                      value={albumDetails}
+                      onChange={(e) => setAlbumDetails(e.target.value)}
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1">Other Package Inclusions</label>
+                    <input
+                      type="text"
+                      placeholder="Pre-wedding, Pen Drive, Wall Frame..."
+                      value={otherInclusions}
+                      onChange={(e) => setOtherInclusions(e.target.value)}
+                      className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 3. Services / Line Items Editor */}
@@ -1039,7 +1164,11 @@ export default function QuotationList({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
                 <Layers className="h-4 w-4 text-amber-500" />
-                <span>Services, Quantity &amp; Pricing *</span>
+                <span>
+                  {isPackagePriceMode
+                    ? 'Included Package Services (Single Final Package Price Applies) *'
+                    : 'Services, Quantity & Pricing *'}
+                </span>
               </h4>
               <button
                 type="button"
@@ -1057,7 +1186,7 @@ export default function QuotationList({
                   key={item.id}
                   className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start bg-slate-50 dark:bg-slate-850/60 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800"
                 >
-                  <div className="md:col-span-3">
+                  <div className={isPackagePriceMode ? 'md:col-span-4' : 'md:col-span-3'}>
                     <label className="block text-[10px] text-slate-400 mb-1">Service Name *</label>
                     <input
                       type="text"
@@ -1068,7 +1197,7 @@ export default function QuotationList({
                       className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
                     />
                   </div>
-                  <div className="md:col-span-4">
+                  <div className={isPackagePriceMode ? 'md:col-span-5' : 'md:col-span-4'}>
                     <label className="block text-[10px] text-slate-400 mb-1">Description</label>
                     <input
                       type="text"
@@ -1078,7 +1207,7 @@ export default function QuotationList({
                       className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
                     />
                   </div>
-                  <div className="md:col-span-1">
+                  <div className={isPackagePriceMode ? 'md:col-span-2' : 'md:col-span-1'}>
                     <label className="block text-[10px] text-slate-400 mb-1">Qty</label>
                     <input
                       type="number"
@@ -1088,22 +1217,26 @@ export default function QuotationList({
                       className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
                     />
                   </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-[10px] text-slate-400 mb-1">Price (₹)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={item.price}
-                      onChange={(e) => handleItemChange(idx, 'price', Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
-                    />
-                  </div>
-                  <div className="md:col-span-1">
-                    <label className="block text-[10px] text-slate-400 mb-1">Total</label>
-                    <p className="p-2 font-black text-slate-800 dark:text-white text-xs">
-                      ₹{item.total.toLocaleString('en-IN')}
-                    </p>
-                  </div>
+                  {!isPackagePriceMode && (
+                    <>
+                      <div className="md:col-span-2">
+                        <label className="block text-[10px] text-slate-400 mb-1">Price (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={item.price}
+                          onChange={(e) => handleItemChange(idx, 'price', Math.max(0, Number(e.target.value) || 0))}
+                          className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <label className="block text-[10px] text-slate-400 mb-1">Total</label>
+                        <p className="p-2 font-black text-slate-800 dark:text-white text-xs">
+                          ₹{item.total.toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                    </>
+                  )}
                   <div className="md:col-span-1 flex items-end justify-end pt-4">
                     <button
                       type="button"
