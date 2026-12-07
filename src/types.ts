@@ -40,6 +40,9 @@ export interface Order {
   mediaCounts?: string;
   packageDuration?: string;
   otherInclusions?: string;
+  installmentPlanType?: InstallmentPlanType;
+  installments?: QuotationInstallment[];
+  advanceDeductedForPlan?: number;
   createdAt: string;
 }
 
@@ -64,6 +67,8 @@ export interface BusinessSettings {
   qrCodeUrl?: string; // Text string/URI for payment QR
   logoUrl?: string; // Standard base64 logo or default icon
   termsAndConditions: string;
+  studioTermsAndConditions?: string;
+  printingTermsAndConditions?: string;
 }
 
 export interface Invoice {
@@ -79,6 +84,8 @@ export interface Invoice {
   balanceAmount: number;
   invoiceDate: string;
   dueDate: string;
+  serviceCategory?: OrderCategory;
+  termsAndConditions?: string;
   createdAt: string;
   status: 'Paid' | 'Unpaid' | 'Partially Paid';
 }
@@ -147,13 +154,20 @@ export interface QuotationEventItem {
   location: string;
 }
 
+export type InstallmentStatus = 'Pending' | 'Partially Paid' | 'Paid';
+export type InstallmentPlanType = 'none' | 'standard_50_40_10' | 'custom';
+
 export interface QuotationInstallment {
   id: string;
   label: string;
   percentage?: number;
   amount: number;
+  paidAmount?: number;
   dueDate?: string;
-  status?: 'Pending' | 'Paid';
+  status?: InstallmentStatus;
+  paidDate?: string;
+  paymentMode?: PaymentMode;
+  transactionRef?: string;
 }
 
 export interface QuotationExpenseItem {
@@ -194,7 +208,9 @@ export interface Quotation {
   finalAmount: number;
   advanceAmount: number;
   remainingBalance: number;
+  paymentPlanType?: InstallmentPlanType;
   paymentPlan?: QuotationInstallment[];
+  advanceDeductedForPlan?: number;
   eventExpenses?: QuotationExpenseItem[];
   termsAndConditions: string;
   notes?: string;
@@ -225,6 +241,9 @@ export interface PaymentRecord {
   paymentDate: string;
   paymentMode: PaymentMode;
   transactionRef: string;
+  installmentId?: string;
+  installmentLabel?: string;
+  installmentNumber?: number;
   notes: string;
   createdAt: string;
 }

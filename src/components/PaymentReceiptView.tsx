@@ -81,6 +81,7 @@ export default function PaymentReceiptView({
       `Dear *${payment.customerName}*,\n` +
       `We have received your payment. Thank you!\n\n` +
       `• *Reference:* ${refLabel}\n` +
+      (payment.installmentLabel ? `• *Installment:* ${payment.installmentLabel}\n` : '') +
       `• *Payment Date:* ${payment.paymentDate}\n` +
       `• *Payment Mode:* ${payment.paymentMode}\n` +
       (payment.transactionRef ? `• *Txn / Ref No:* ${payment.transactionRef}\n` : '') +
@@ -233,6 +234,11 @@ export default function PaymentReceiptView({
             {payment.orderId && (
               <p className="text-slate-600 font-bold">
                 Booking Order: <span className="font-mono">{payment.orderId}</span>
+              </p>
+            )}
+            {payment.installmentLabel && (
+              <p className="text-indigo-700 font-extrabold">
+                Installment: {payment.installmentLabel}
               </p>
             )}
             <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase mt-1">

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Order, OrderStatus, OrderCategory } from '../types';
 import { deleteOrder, updateOrder } from '../dbService';
+import { getInstallmentPaidAmount, getInstallmentRemaining } from '../utils/installmentUtils';
 
 interface OrderListProps {
   orders: Order[];
@@ -41,6 +42,7 @@ export default function OrderList({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [viewingPackageOrder, setViewingPackageOrder] = useState<Order | null>(null);
+  const [viewingInstallmentsOrder, setViewingInstallmentsOrder] = useState<Order | null>(null);
 
   // Filter calculations
   const filteredOrders = orders.filter(o => {
@@ -258,6 +260,20 @@ export default function OrderList({
                             </span>
                           )}
                         </div>
+                        {ord.installments && ord.installments.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setViewingInstallmentsOrder(ord)}
+                            className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                            title="View installment schedule"
+                          >
+                            <Wallet className="h-3 w-3 shrink-0" />
+                            <span>
+                              {ord.installmentPlanType === 'standard_50_40_10' ? '50-40-10' : 'Custom'} •{' '}
+                              {ord.installments.filter(i => i.status === 'Paid').length}/{ord.installments.length} Paid
+                            </span>
+                          </button>
+                        )}
                       </td>
 
                       {/* 6. Live status select */}
@@ -393,6 +409,100 @@ export default function OrderList({
               <button
                 type="button"
                 onClick={() => setViewingPackageOrder(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Installment Schedule Modal */}
+      {viewingInstallmentsOrder && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-black text-sm text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                  <Wallet className="h-4.5 w-4.5 text-emerald-500" />
+                  <span>Installment Schedule — {viewingInstallmentsOrder.orderId}</span>
+                </h3>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  {viewingInstallmentsOrder.customerName} •{' '}
+                  {viewingInstallmentsOrder.installmentPlanType === 'standard_50_40_10'
+                    ? 'Standard 3 Installments (50% - 40% - 10%)'
+                    : 'Custom Installment Plan'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingInstallmentsOrder(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {(viewingInstallmentsOrder.installments || []).map((inst, idx) => {
+                const paid = getInstallmentPaidAmount(inst);
+                const rem = getInstallmentRemaining(inst);
+                return (
+                  <div
+                    key={inst.id || idx}
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="font-extrabold text-slate-800 dark:text-white">
+                        #{idx + 1} {inst.label}
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {inst.dueDate
+                          ? `Due: ${new Date(inst.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                          : 'No due date set'}
+                        {paid > 0 && ` • Paid: ₹${paid.toLocaleString('en-IN')}`}
+                        {rem > 0 && ` • Due: ₹${rem.toLocaleString('en-IN')}`}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-black text-slate-900 dark:text-white">
+                        ₹{Number(inst.amount || 0).toLocaleString('en-IN')}
+                      </p>
+                      <span
+                        className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase ${
+                          inst.status === 'Paid'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : inst.status === 'Partially Paid'
+                            ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                        }`}
+                      >
+                        {inst.status || 'Pending'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {onCollectPayment && viewingInstallmentsOrder.balancePayment > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ord = viewingInstallmentsOrder;
+                    setViewingInstallmentsOrder(null);
+                    onCollectPayment(ord);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  Collect Installment Payment
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setViewingInstallmentsOrder(null)}
                 className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
               >
                 Close

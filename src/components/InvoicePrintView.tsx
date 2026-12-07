@@ -15,7 +15,8 @@ import {
   Mail,
   Receipt
 } from 'lucide-react';
-import { Invoice, BusinessSettings, Order, Customer } from '../types';
+import { Invoice, BusinessSettings, Order, Customer, OrderCategory } from '../types';
+import { resolveTermsByServiceType } from '../dbService';
 import { parseInvoiceItem } from '../utils/invoiceItemParser';
 
 interface InvoicePrintViewProps {
@@ -39,6 +40,12 @@ export default function InvoicePrintView({ invoice, settings, orders, customers,
   const matchedCustomer = React.useMemo(() => {
     return customers?.find(c => c.id === invoice.customerId);
   }, [customers, invoice.customerId]);
+
+  const serviceCategory: OrderCategory = invoice.serviceCategory || matchedOrder?.category || 'studio';
+  const appliedTerms =
+    invoice.termsAndConditions !== undefined
+      ? invoice.termsAndConditions
+      : resolveTermsByServiceType(serviceCategory, settings);
 
   const customerAddress = matchedCustomer?.address || invoice.customerAddress || matchedOrder?.customerAddress || '';
 
@@ -249,9 +256,9 @@ export default function InvoicePrintView({ invoice, settings, orders, customers,
           </div>
 
           <div className="sm:text-right space-y-1">
-            <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Billing Classification</p>
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Service Classification</p>
             <span className="inline-block bg-slate-100 text-slate-800 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
-              {invoice.orderId.startsWith('SHIV-') ? '📸 Studio / Printing Reference' : '💼 Custom Ledger'}
+              {serviceCategory === 'printing' ? '🖨️ Printing Press' : '📸 Studio Service'}
             </span>
             <p className="text-slate-400 text-[11px] mt-1">Status: <strong className="text-slate-700 uppercase">{invoice.status}</strong></p>
           </div>
@@ -342,13 +349,19 @@ export default function InvoicePrintView({ invoice, settings, orders, customers,
               </div>
             )}
 
-            {/* Terms and conditions */}
-            <div className="space-y-1">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Terms &amp; Conditions:</p>
-              <div className="text-[10px] text-slate-400 leading-relaxed font-medium whitespace-pre-line">
-                {settings.termsAndConditions}
+            {/* Service-Specific Terms and conditions */}
+            {appliedTerms && (
+              <div className="space-y-1 pt-1">
+                <p className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider">
+                  {serviceCategory === 'printing'
+                    ? 'Printing Press Terms & Conditions:'
+                    : 'Studio Service Terms & Conditions:'}
+                </p>
+                <div className="text-[10px] text-slate-600 leading-relaxed font-medium whitespace-pre-line">
+                  {appliedTerms}
+                </div>
               </div>
-            </div>
+            )}
 
           </div>
 

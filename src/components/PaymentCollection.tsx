@@ -9,7 +9,9 @@ import {
   ShieldCheck,
   IndianRupee,
   Lock,
-  Calendar
+  Calendar,
+  Layers,
+  Save
 } from 'lucide-react';
 import {
   PaymentRecord,
@@ -17,10 +19,21 @@ import {
   Customer,
   Invoice,
   Order,
-  BusinessSettings
+  BusinessSettings,
+  InstallmentPlanType,
+  QuotationInstallment
 } from '../types';
-import { recordPayment } from '../dbService';
+import { recordPayment, updateOrderInstallmentPlan } from '../dbService';
 import PaymentReceiptView from './PaymentReceiptView';
+import InstallmentPlanEditor from './InstallmentPlanEditor';
+import {
+  buildStandard504010Plan,
+  getAdvanceBeforeInstallments,
+  getInstallmentPaidAmount,
+  getInstallmentRemaining,
+  sanitizeInstallmentForStorage,
+  validateCustomInstallments
+} from '../utils/installmentUtils';
 
 interface PaymentCollectionProps {
   payments: PaymentRecord[];
@@ -64,24 +77,61 @@ export default function PaymentCollection({
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('UPI');
   const [transactionRef, setTransactionRef] = useState('');
   const [notes, setNotes] = useState('');
+  const [selectedInstallmentId, setSelectedInstallmentId] = useState('');
+
+  // Optional inline installment plan configuration for selected order
+  const [editingOrderPlan, setEditingOrderPlan] = useState(false);
+  const [savingOrderPlan, setSavingOrderPlan] = useState(false);
+  const [draftPlanType, setDraftPlanType] = useState<InstallmentPlanType>('none');
+  const [draftInstallments, setDraftInstallments] = useState<QuotationInstallment[]>([]);
 
   useEffect(() => {
     if (initialOrderSelection) {
       setViewingReceipt(null);
       setError(null);
       setSuccess(null);
+      setEditingOrderPlan(false);
       setSelectedCustomerId(initialOrderSelection.customerId);
+
+      const firstPendingInst = (initialOrderSelection.installments || []).find(
+        inst => getInstallmentRemaining(inst) > 0
+      );
+
       const matchedInv = invoices.find(inv => inv.orderId === initialOrderSelection.orderId);
       if (matchedInv && Math.max(0, matchedInv.totalAmount - matchedInv.advanceAmount) > 0) {
         setReferenceType('invoice');
         setSelectedInvoiceId(matchedInv.id);
         setSelectedOrderDocId('');
-        setPaymentAmount(Math.max(0, matchedInv.totalAmount - matchedInv.advanceAmount));
+        if (firstPendingInst) {
+          setSelectedInstallmentId(firstPendingInst.id);
+          setPaymentAmount(
+            Math.min(
+              Math.max(0, matchedInv.totalAmount - matchedInv.advanceAmount),
+              getInstallmentRemaining(firstPendingInst)
+            )
+          );
+        } else {
+          setSelectedInstallmentId('');
+          setPaymentAmount(Math.max(0, matchedInv.totalAmount - matchedInv.advanceAmount));
+        }
       } else {
         setReferenceType('order');
         setSelectedOrderDocId(initialOrderSelection.id);
         setSelectedInvoiceId('');
-        setPaymentAmount(Math.max(0, initialOrderSelection.totalAmount - initialOrderSelection.advancePayment));
+        if (firstPendingInst) {
+          setSelectedInstallmentId(firstPendingInst.id);
+          setPaymentAmount(
+            Math.min(
+              Math.max(0, initialOrderSelection.totalAmount - initialOrderSelection.advancePayment),
+              getInstallmentRemaining(firstPendingInst)
+            )
+          );
+        } else {
+          setSelectedInstallmentId('');
+          setPaymentAmount(
+            Math.max(0, initialOrderSelection.totalAmount - initialOrderSelection.advancePayment)
+          );
+        }
       }
       setShowForm(true);
       onClearInitialOrder?.();
@@ -94,6 +144,18 @@ export default function PaymentCollection({
 
   const selectedInvoice = customerInvoices.find(inv => inv.id === selectedInvoiceId) || null;
   const selectedOrder = customerOrders.find(ord => ord.id === selectedOrderDocId) || null;
+
+  // Linked order for installment resolution (whether paying against invoice or order directly)
+  const activeLinkedOrder: Order | null =
+    referenceType === 'order'
+      ? selectedOrder
+      : selectedInvoice
+      ? orders.find(o => o.orderId === selectedInvoice.orderId) || null
+      : null;
+
+  const orderInstallments = activeLinkedOrder?.installments || [];
+  const selectedInstallment =
+    orderInstallments.find(inst => inst.id === selectedInstallmentId) || null;
 
   // Derived bill summary
   const activeTotalAmount =
@@ -109,11 +171,20 @@ export default function PaymentCollection({
   const activeRemainingBalance = Math.max(0, activeTotalAmount - activePreviouslyReceived);
   const projectedBalance = Math.max(0, activeRemainingBalance - (Number(paymentAmount) || 0));
 
+  const selectedInstPaidBefore = selectedInstallment ? getInstallmentPaidAmount(selectedInstallment) : 0;
+  const selectedInstDueBefore = selectedInstallment ? getInstallmentRemaining(selectedInstallment) : 0;
+  const selectedInstDueAfter = Math.max(
+    0,
+    Math.round((selectedInstDueBefore - (Number(paymentAmount) || 0)) * 100) / 100
+  );
+
   const resetForm = () => {
     setSelectedCustomerId('');
     setReferenceType('invoice');
     setSelectedInvoiceId('');
     setSelectedOrderDocId('');
+    setSelectedInstallmentId('');
+    setEditingOrderPlan(false);
     setPaymentAmount(0);
     setPaymentDate(new Date().toISOString().split('T')[0]);
     setPaymentMode('UPI');
@@ -126,6 +197,8 @@ export default function PaymentCollection({
     setSelectedCustomerId(custId);
     setSelectedInvoiceId('');
     setSelectedOrderDocId('');
+    setSelectedInstallmentId('');
+    setEditingOrderPlan(false);
     setPaymentAmount(0);
 
     const custInvs = invoices.filter(i => i.customerId === custId);
@@ -139,23 +212,130 @@ export default function PaymentCollection({
 
   const handleInvoiceChange = (invId: string) => {
     setSelectedInvoiceId(invId);
+    setEditingOrderPlan(false);
     const inv = invoices.find(i => i.id === invId);
     if (inv) {
       const rem = Math.max(0, inv.totalAmount - inv.advanceAmount);
-      setPaymentAmount(rem);
+      const linkedOrd = orders.find(o => o.orderId === inv.orderId);
+      const firstUnpaid = linkedOrd?.installments?.find(inst => getInstallmentRemaining(inst) > 0);
+      if (firstUnpaid) {
+        setSelectedInstallmentId(firstUnpaid.id);
+        setPaymentAmount(Math.min(rem, getInstallmentRemaining(firstUnpaid)));
+      } else {
+        setSelectedInstallmentId('');
+        setPaymentAmount(rem);
+      }
     } else {
+      setSelectedInstallmentId('');
       setPaymentAmount(0);
     }
   };
 
   const handleOrderChange = (ordDocId: string) => {
     setSelectedOrderDocId(ordDocId);
+    setEditingOrderPlan(false);
     const ord = orders.find(o => o.id === ordDocId);
     if (ord) {
       const rem = Math.max(0, ord.totalAmount - ord.advancePayment);
-      setPaymentAmount(rem);
+      const firstUnpaid = ord.installments?.find(inst => getInstallmentRemaining(inst) > 0);
+      if (firstUnpaid) {
+        setSelectedInstallmentId(firstUnpaid.id);
+        setPaymentAmount(Math.min(rem, getInstallmentRemaining(firstUnpaid)));
+      } else {
+        setSelectedInstallmentId('');
+        setPaymentAmount(rem);
+      }
     } else {
+      setSelectedInstallmentId('');
       setPaymentAmount(0);
+    }
+  };
+
+  const handleSelectInstallment = (instId: string) => {
+    setSelectedInstallmentId(instId);
+    if (!instId) {
+      setPaymentAmount(activeRemainingBalance);
+      return;
+    }
+    const inst = orderInstallments.find(i => i.id === instId);
+    if (inst) {
+      const instRem = getInstallmentRemaining(inst);
+      setPaymentAmount(Math.min(activeRemainingBalance, instRem));
+    }
+  };
+
+  const openOrderPlanEditor = () => {
+    if (!activeLinkedOrder) return;
+    const currentType =
+      activeLinkedOrder.installmentPlanType ||
+      (activeLinkedOrder.installments && activeLinkedOrder.installments.length > 0 ? 'custom' : 'none');
+    setDraftPlanType(currentType);
+    setDraftInstallments(
+      activeLinkedOrder.installments
+        ? activeLinkedOrder.installments.map(sanitizeInstallmentForStorage)
+        : []
+    );
+    setEditingOrderPlan(true);
+    setError(null);
+  };
+
+  const handleSaveOrderPlan = async () => {
+    if (!activeLinkedOrder) return;
+    setError(null);
+
+    const priorAdvance = getAdvanceBeforeInstallments(
+      activeLinkedOrder.advancePayment,
+      activeLinkedOrder.installments,
+      draftPlanType
+    );
+    const targetCustom = Math.max(0, activeLinkedOrder.totalAmount - priorAdvance);
+
+    if (draftPlanType === 'custom') {
+      const validation = validateCustomInstallments(draftInstallments, targetCustom);
+      if (!validation.valid) {
+        setError(validation.error || 'Custom installment totals must equal remaining balance.');
+        return;
+      }
+    }
+
+    const sanitizedList =
+      draftPlanType === 'none'
+        ? []
+        : draftPlanType === 'standard_50_40_10'
+        ? buildStandard504010Plan({
+            totalAmount: activeLinkedOrder.totalAmount,
+            advancePaid: activeLinkedOrder.advancePayment,
+            existingInstallments: draftInstallments,
+            defaultDueDates: [
+              activeLinkedOrder.deliveryDate,
+              activeLinkedOrder.deliveryDate,
+              activeLinkedOrder.deliveryDate
+            ]
+          })
+        : draftInstallments.map(sanitizeInstallmentForStorage);
+
+    setSavingOrderPlan(true);
+    try {
+      await updateOrderInstallmentPlan({
+        orderDocId: activeLinkedOrder.id,
+        installmentPlanType: draftPlanType,
+        installments: sanitizedList,
+        advanceDeductedForPlan: draftPlanType === 'custom' ? priorAdvance : 0
+      });
+      setEditingOrderPlan(false);
+      const firstUnpaid = sanitizedList.find(inst => getInstallmentRemaining(inst) > 0);
+      if (firstUnpaid) {
+        setSelectedInstallmentId(firstUnpaid.id);
+        setPaymentAmount(Math.min(activeRemainingBalance, getInstallmentRemaining(firstUnpaid)));
+      } else {
+        setSelectedInstallmentId('');
+      }
+      setSuccess(`Installment schedule saved for Booking ${activeLinkedOrder.orderId}.`);
+      onRefresh();
+    } catch (err: any) {
+      setError('Failed to save installment plan: ' + err.message);
+    } finally {
+      setSavingOrderPlan(false);
     }
   };
 
@@ -225,6 +405,7 @@ export default function PaymentCollection({
         paymentDate,
         paymentMode,
         transactionRef: transactionRef.trim(),
+        installmentId: selectedInstallmentId || undefined,
         notes: notes.trim()
       });
 
@@ -391,6 +572,8 @@ export default function PaymentCollection({
                     onClick={() => {
                       setReferenceType('invoice');
                       setSelectedOrderDocId('');
+                      setSelectedInstallmentId('');
+                      setEditingOrderPlan(false);
                       setPaymentAmount(0);
                     }}
                     className={`py-2 rounded-xl font-bold border cursor-pointer ${
@@ -406,6 +589,8 @@ export default function PaymentCollection({
                     onClick={() => {
                       setReferenceType('order');
                       setSelectedInvoiceId('');
+                      setSelectedInstallmentId('');
+                      setEditingOrderPlan(false);
                       setPaymentAmount(0);
                     }}
                     className={`py-2 rounded-xl font-bold border cursor-pointer ${
@@ -466,6 +651,148 @@ export default function PaymentCollection({
                       );
                     })}
                   </select>
+                </div>
+              )}
+
+              {/* Installment Schedule Selection & Optional Setup */}
+              {activeLinkedOrder && (
+                <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5 text-amber-500" />
+                      <span>
+                        {orderInstallments.length > 0
+                          ? '3. Select Installment Being Paid'
+                          : 'Installment Plan (Optional)'}
+                      </span>
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => (editingOrderPlan ? setEditingOrderPlan(false) : openOrderPlanEditor())}
+                      className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      {editingOrderPlan
+                        ? 'Close Plan Editor'
+                        : orderInstallments.length > 0
+                        ? 'Edit Installment Plan'
+                        : '+ Set Up Installment Plan'}
+                    </button>
+                  </div>
+
+                  {editingOrderPlan ? (
+                    <div className="space-y-3">
+                      <InstallmentPlanEditor
+                        planType={draftPlanType}
+                        installments={draftInstallments}
+                        totalAmount={activeLinkedOrder.totalAmount}
+                        advancePaid={
+                          draftPlanType === 'standard_50_40_10'
+                            ? activeLinkedOrder.advancePayment
+                            : getAdvanceBeforeInstallments(
+                                activeLinkedOrder.advancePayment,
+                                activeLinkedOrder.installments,
+                                draftPlanType
+                              )
+                        }
+                        defaultDueDate={activeLinkedOrder.deliveryDate}
+                        allowNone={true}
+                        onChange={(nextType, nextList) => {
+                          setDraftPlanType(nextType);
+                          setDraftInstallments(nextList);
+                        }}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingOrderPlan(false)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingOrderPlan}
+                          onClick={handleSaveOrderPlan}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>{savingOrderPlan ? 'Saving...' : 'Save Installment Schedule'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : orderInstallments.length > 0 ? (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectInstallment('')}
+                        className={`w-full text-left px-3 py-2 rounded-lg border text-[11px] font-bold flex items-center justify-between cursor-pointer ${
+                          selectedInstallmentId === ''
+                            ? 'bg-slate-800 dark:bg-white text-white dark:text-slate-900 border-slate-800'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>Single / General Payment (All Remaining Balance)</span>
+                        <span>₹{activeRemainingBalance.toLocaleString('en-IN')}</span>
+                      </button>
+
+                      {orderInstallments.map((inst, idx) => {
+                        const paid = getInstallmentPaidAmount(inst);
+                        const rem = getInstallmentRemaining(inst);
+                        const isPaid = rem <= 0;
+                        const isSelected = selectedInstallmentId === inst.id;
+
+                        return (
+                          <button
+                            key={inst.id || idx}
+                            type="button"
+                            disabled={isPaid}
+                            onClick={() => handleSelectInstallment(inst.id)}
+                            className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                              isPaid
+                                ? 'bg-slate-100/70 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/60 opacity-60 cursor-not-allowed'
+                                : isSelected
+                                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500 ring-1 ring-emerald-500 cursor-pointer'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-400 cursor-pointer'
+                            }`}
+                          >
+                            <div>
+                              <p className="text-xs font-extrabold text-slate-800 dark:text-white">
+                                #{idx + 1} {inst.label}
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Total: ₹{Number(inst.amount || 0).toLocaleString('en-IN')}
+                                {paid > 0 && ` • Paid: ₹${paid.toLocaleString('en-IN')}`}
+                                {inst.dueDate && ` • Due: ${inst.dueDate}`}
+                              </p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase ${
+                                  inst.status === 'Paid'
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                    : inst.status === 'Partially Paid'
+                                    ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                                }`}
+                              >
+                                {inst.status || 'Pending'}
+                              </span>
+                              {!isPaid && (
+                                <span className="block text-[11px] font-black text-amber-600 dark:text-amber-400 mt-0.5">
+                                  Due: ₹{rem.toLocaleString('en-IN')}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[10.5px] text-slate-400 font-medium">
+                      No installment plan attached to {activeLinkedOrder.orderId}. Record a standard single payment below, or click &ldquo;+ Set Up Installment Plan&rdquo;.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -543,6 +870,42 @@ export default function PaymentCollection({
             {/* Right column: Live Calculation Panel */}
             <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl flex flex-col justify-between space-y-5">
               <div className="space-y-3.5">
+                {selectedInstallment && (
+                  <div className="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/40 rounded-xl p-3.5 space-y-2 mb-2">
+                    <span className="text-[10px] uppercase font-extrabold text-emerald-700 dark:text-emerald-300 tracking-wider block">
+                      Selected Installment Breakdown
+                    </span>
+                    <div className="flex justify-between items-center text-[11px]">
+                      <span className="font-bold text-slate-700 dark:text-slate-200">{selectedInstallment.label}</span>
+                      <span className="font-black text-slate-900 dark:text-white">
+                        ₹{Number(selectedInstallment.amount || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    {selectedInstPaidBefore > 0 && (
+                      <div className="flex justify-between items-center text-[11px] text-emerald-700 dark:text-emerald-400">
+                        <span>Already Paid on Installment</span>
+                        <span className="font-bold">₹{selectedInstPaidBefore.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center text-[11px]">
+                      <span className="text-slate-600 dark:text-slate-300">Installment Due Now</span>
+                      <span className="font-extrabold text-amber-600 dark:text-amber-400">
+                        ₹{selectedInstDueBefore.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center pt-1.5 border-t border-emerald-200/70 dark:border-emerald-900/40 text-[11px]">
+                      <span className="font-bold text-slate-700 dark:text-slate-200">Installment Status After Payment</span>
+                      <span className="font-black text-emerald-700 dark:text-emerald-300">
+                        {selectedInstDueAfter === 0
+                          ? 'Paid ✓'
+                          : (Number(paymentAmount) || 0) > 0
+                          ? `Partially Paid (₹${selectedInstDueAfter.toLocaleString('en-IN')} left)`
+                          : 'Pending'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">
                   Bill &amp; Remaining Balance Summary
                 </span>
@@ -697,6 +1060,11 @@ export default function PaymentCollection({
                         )}
                         {p.orderId && (
                           <span className="text-[10px] text-slate-400 font-mono block">Order: {p.orderId}</span>
+                        )}
+                        {p.installmentLabel && (
+                          <span className="bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md font-bold text-[10px] block w-fit mt-0.5">
+                            {p.installmentLabel}
+                          </span>
                         )}
                       </td>
 

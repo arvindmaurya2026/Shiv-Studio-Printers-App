@@ -407,9 +407,15 @@ export default function QuotationPrintView({
                   <div key={inst.id || idx} className="flex justify-between text-[11px] font-semibold text-slate-700">
                     <span>
                       {idx + 1}. {inst.label}
+                      {typeof inst.percentage === 'number' && !inst.label.includes(`${inst.percentage}%`)
+                        ? ` (${inst.percentage}%)`
+                        : ''}
                       {inst.dueDate ? ` (Due: ${inst.dueDate})` : ''}
                     </span>
-                    <span className="font-bold text-slate-900">₹{Number(inst.amount || 0).toLocaleString('en-IN')}</span>
+                    <span className="font-bold text-slate-900">
+                      ₹{Number(inst.amount || 0).toLocaleString('en-IN')}
+                      {inst.status && inst.status !== 'Pending' ? ` [${inst.status}]` : ''}
+                    </span>
                   </div>
                 ))}
               </div>

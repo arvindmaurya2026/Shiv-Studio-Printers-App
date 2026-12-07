@@ -481,7 +481,9 @@ export default function QuotationList({
         finalAmount,
         advanceAmount: safeAdvance,
         remainingBalance,
+        paymentPlanType: editingQuotation?.paymentPlanType,
         paymentPlan: editingQuotation?.paymentPlan,
+        advanceDeductedForPlan: editingQuotation?.advanceDeductedForPlan,
         eventExpenses: editingQuotation?.eventExpenses,
         termsAndConditions: termsAndConditions.trim(),
         notes: notes.trim()
@@ -550,7 +552,11 @@ export default function QuotationList({
         finalAmount: q.finalAmount,
         advanceAmount: q.advanceAmount,
         remainingBalance: q.remainingBalance,
-        paymentPlan: q.paymentPlan ? q.paymentPlan.map(p => ({ ...p, status: 'Pending' })) : undefined,
+        paymentPlanType: q.paymentPlanType,
+        paymentPlan: q.paymentPlan
+          ? q.paymentPlan.map(p => ({ ...p, paidAmount: 0, status: 'Pending' as const }))
+          : undefined,
+        advanceDeductedForPlan: q.advanceDeductedForPlan,
         eventExpenses: q.eventExpenses ? q.eventExpenses.map(e => ({ ...e })) : undefined,
         termsAndConditions: q.termsAndConditions,
         notes: q.notes ? `${q.notes} (Duplicated from ${q.quotationNo})` : `Duplicated from ${q.quotationNo}`

@@ -16,10 +16,12 @@ import {
   FileDown,
   Building,
   ArrowRight,
-  Info
+  Info,
+  Camera,
+  Printer
 } from 'lucide-react';
-import { Invoice, Customer, Order, BusinessSettings } from '../types';
-import { addInvoice, deleteInvoice } from '../dbService';
+import { Invoice, Customer, Order, BusinessSettings, OrderCategory } from '../types';
+import { addInvoice, deleteInvoice, resolveTermsByServiceType } from '../dbService';
 import InvoicePrintView from './InvoicePrintView';
 
 interface InvoiceListProps {
@@ -47,6 +49,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
   const [customAdvance, setCustomAdvance] = useState<number>(0);
   const [customBalance, setCustomBalance] = useState<number>(0);
   const [customStatus, setCustomStatus] = useState<'Paid' | 'Unpaid' | 'Partially Paid'>('Unpaid');
+  const [serviceCategory, setServiceCategory] = useState<OrderCategory>('studio');
 
   // Preview overlay state
   const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
@@ -62,6 +65,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
     setCustomAdvance(0);
     setCustomBalance(0);
     setCustomStatus('Unpaid');
+    setServiceCategory('studio');
   };
 
   // Auto-populate when Order is selected
@@ -74,6 +78,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
       const balance = orderObj.balancePayment;
       setCustomBalance(balance);
       setDueDate(orderObj.deliveryDate);
+      setServiceCategory(orderObj.category || 'studio');
       
       // Auto status setting
       if (balance === 0) {
@@ -117,6 +122,8 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
     const customerObj = customers.find(c => c.id === selectedCustomerId);
     const orderObj = orders.find(o => o.orderId === selectedOrderId);
     
+    const appliedTerms = resolveTermsByServiceType(serviceCategory, settings);
+
     try {
       const invoiceData = {
         customerId: selectedCustomerId,
@@ -129,6 +136,8 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
         balanceAmount: customBalance,
         invoiceDate,
         dueDate: dueDate || invoiceDate,
+        serviceCategory,
+        termsAndConditions: appliedTerms,
         status: customStatus
       };
 
@@ -142,6 +151,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
       setCustomAmount(0);
       setCustomAdvance(0);
       setCustomBalance(0);
+      setServiceCategory('studio');
 
       onRefresh();
     } catch (err: any) {
@@ -324,6 +334,38 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
                 )}
               </div>
 
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1.5">3. Service Type *</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    id="inv-service-studio-btn"
+                    type="button"
+                    onClick={() => setServiceCategory('studio')}
+                    className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+                      serviceCategory === 'studio'
+                        ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-850 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-300'
+                    }`}
+                  >
+                    <Camera className="h-4 w-4 shrink-0" />
+                    <span>Studio Service</span>
+                  </button>
+                  <button
+                    id="inv-service-printing-btn"
+                    type="button"
+                    onClick={() => setServiceCategory('printing')}
+                    className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+                      serviceCategory === 'printing'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-850 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300'
+                    }`}
+                  >
+                    <Printer className="h-4 w-4 shrink-0" />
+                    <span>Printing Press</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-slate-500 dark:text-slate-400 mb-1">Invoice Date *</label>
@@ -399,9 +441,33 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
                 </div>
               </div>
 
+              {/* Auto-selected Terms & Conditions preview */}
+              <div className="bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 p-3.5 rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    {serviceCategory === 'printing' ? (
+                      <Printer className="h-3.5 w-3.5 text-indigo-500" />
+                    ) : (
+                      <Camera className="h-3.5 w-3.5 text-amber-500" />
+                    )}
+                    <span>
+                      {serviceCategory === 'printing'
+                        ? 'Printing Press Terms & Conditions'
+                        : 'Studio Service Terms & Conditions'}
+                    </span>
+                  </span>
+                  <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                    Auto-Saved on Invoice
+                  </span>
+                </div>
+                <p className="text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-300 font-medium whitespace-pre-line">
+                  {resolveTermsByServiceType(serviceCategory, settings)}
+                </p>
+              </div>
+
               {/* Informational Hint block */}
               <div className="bg-amber-50/50 dark:bg-amber-950/10 border border-amber-100 dark:border-amber-900/20 p-3 rounded-xl text-[10.5px] leading-relaxed text-amber-700 dark:text-amber-400 font-medium">
-                Creating an invoice registers a formal tax invoice record. You can print the receipt immediately or retrieve it at any time in the future from the invoices panel or reports.
+                Creating an invoice registers a formal tax invoice record and locks the selected Service Type Terms &amp; Conditions with the invoice.
               </div>
 
               {/* Submit triggers */}
@@ -511,11 +577,27 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
                           </span>
                         </td>
 
-                        {/* Linked Order ID */}
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md font-mono font-bold text-[10px]">
+                        {/* Linked Order ID & Service Type */}
+                        <td className="px-6 py-4 whitespace-nowrap space-y-1">
+                          <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md font-mono font-bold text-[10px] inline-block">
                             {inv.orderId}
                           </span>
+                          {(() => {
+                            const matchedOrd = orders.find(o => o.orderId === inv.orderId);
+                            const cat = inv.serviceCategory || matchedOrd?.category;
+                            if (!cat) return null;
+                            return (
+                              <span
+                                className={`block text-[9.5px] font-extrabold ${
+                                  cat === 'printing'
+                                    ? 'text-indigo-500 dark:text-indigo-400'
+                                    : 'text-amber-600 dark:text-amber-400'
+                                }`}
+                              >
+                                {cat === 'printing' ? 'Printing Press' : 'Studio Service'}
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         {/* Created At */}

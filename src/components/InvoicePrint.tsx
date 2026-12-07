@@ -18,6 +18,7 @@ import {
   Receipt
 } from 'lucide-react';
 import { Order, BusinessSettings, Customer } from '../types';
+import { resolveTermsByServiceType } from '../dbService';
 import { parseInvoiceItem } from '../utils/invoiceItemParser';
 
 interface InvoicePrintProps {
@@ -32,6 +33,7 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
   
   const balanceDue = order.balancePayment;
   const isPaidFull = balanceDue === 0;
+  const appliedTerms = resolveTermsByServiceType(order.category, settings);
 
   const matchedCustomer = React.useMemo(() => {
     return customers?.find(c => c.id === order.customerId);
@@ -235,9 +237,9 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
           </div>
 
           <div className="sm:text-right space-y-1">
-            <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Billing Classification</p>
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Service Classification</p>
             <span className="inline-block bg-slate-100 text-slate-800 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
-              {order.category === 'studio' ? '📸 Studio Photography' : '🖨️ Printing Press Job'}
+              {order.category === 'studio' ? '📸 Studio Service' : '🖨️ Printing Press'}
             </span>
             <p className="text-slate-400 text-[11px] mt-1">Status: <strong className="text-slate-700 uppercase">{order.status}</strong></p>
           </div>
@@ -326,13 +328,19 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
               </div>
             )}
 
-            {/* Terms and conditions */}
-            <div className="space-y-1">
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Terms &amp; Conditions:</p>
-              <div className="text-[10px] text-slate-400 leading-relaxed font-medium whitespace-pre-line">
-                {settings.termsAndConditions}
+            {/* Service-Specific Terms and conditions */}
+            {appliedTerms && (
+              <div className="space-y-1 pt-1">
+                <p className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider">
+                  {order.category === 'printing'
+                    ? 'Printing Press Terms & Conditions:'
+                    : 'Studio Service Terms & Conditions:'}
+                </p>
+                <div className="text-[10px] text-slate-600 leading-relaxed font-medium whitespace-pre-line">
+                  {appliedTerms}
+                </div>
               </div>
-            </div>
+            )}
 
           </div>
 

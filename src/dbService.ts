@@ -23,8 +23,20 @@ import {
   StudioPackage,
   Quotation,
   PaymentRecord,
-  OrderCategory
+  OrderCategory,
+  InstallmentPlanType,
+  QuotationInstallment
 } from './types';
+import {
+  applyPaymentToInstallments,
+  sanitizeInstallmentForStorage
+} from './utils/installmentUtils';
+
+export const DEFAULT_STUDIO_TERMS =
+  "1. 50% advance payment is required to confirm event booking.\n2. Photo selection and album layouts must be reviewed and approved before printing.\n3. Remaining balance payment must be cleared prior to final album and video delivery.\n4. Standard editing & album delivery takes 15-30 days after photo selection.\n5. Raw files are provided only if explicitly included in the booking package.";
+
+export const DEFAULT_PRINTING_TERMS =
+  "1. 50% advance payment is required for printing and bulk card orders.\n2. Customer must verify spelling, dates, and design proof before final printing.\n3. No corrections or refunds are possible once printing has started after proof approval.\n4. Balance payment must be cleared at the time of delivery/collection.\n5. Standard delivery timelines: Cards (5-10 days), Mug/Sublimation (2-3 days).";
 
 // Default settings for Shiv Studio & Printers
 export const DEFAULT_SETTINGS: BusinessSettings = {
@@ -35,10 +47,33 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   email: "arvindeducation28@gmail.com",
   gstNo: "09ABCDE1234F1Z5",
   upiId: "7905256355@upi",
-  termsAndConditions: "1. 50% advance payment is required for booking events and bulk printing.\n2. All photo albums and print files must be reviewed and approved before printing.\n3. The balance payment must be cleared at the time of order delivery.\n4. Standard delivery timelines: Cards (7-10 days), Mug/Sublimation (2-3 days).\n5. Thank you for choosing Shiv Studio & Printers!",
+  termsAndConditions: DEFAULT_STUDIO_TERMS,
+  studioTermsAndConditions: DEFAULT_STUDIO_TERMS,
+  printingTermsAndConditions: DEFAULT_PRINTING_TERMS,
   logoUrl: "", // Optional base64 or empty
   qrCodeUrl: "" // UPI QR Code string (e.g. upi://pay?pa=7905256355@upi&pn=Shiv%20Studio)
 };
+
+export function resolveTermsByServiceType(
+  serviceCategory: OrderCategory | undefined,
+  settings: Pick<
+    BusinessSettings,
+    'studioTermsAndConditions' | 'printingTermsAndConditions' | 'termsAndConditions'
+  >
+): string {
+  if (serviceCategory === 'printing') {
+    return (
+      settings.printingTermsAndConditions ??
+      settings.termsAndConditions ??
+      DEFAULT_PRINTING_TERMS
+    );
+  }
+  return (
+    settings.studioTermsAndConditions ??
+    settings.termsAndConditions ??
+    DEFAULT_STUDIO_TERMS
+  );
+}
 
 // Seed Data
 const SEED_CUSTOMERS: Omit<Customer, 'id'>[] = [
@@ -203,6 +238,8 @@ export async function checkAndSeedDatabase() {
           customerName: "Aditya Pratap Singh",
           mobile: "9876543210",
           customerAddress: "GTP Nagar, Khaga, Fatehpur",
+          serviceCategory: "studio" as const,
+          termsAndConditions: DEFAULT_STUDIO_TERMS,
           totalAmount: 35000,
           advanceAmount: 15000,
           balanceAmount: 20000,
@@ -218,6 +255,8 @@ export async function checkAndSeedDatabase() {
           customerName: "Ramesh Kumar Sahu",
           mobile: "8877665544",
           customerAddress: "Kishanpur Road, Khaga",
+          serviceCategory: "printing" as const,
+          termsAndConditions: DEFAULT_PRINTING_TERMS,
           totalAmount: 14000,
           advanceAmount: 7000,
           balanceAmount: 7000,
@@ -233,6 +272,8 @@ export async function checkAndSeedDatabase() {
           customerName: "Ramesh Kumar Sahu",
           mobile: "8877665544",
           customerAddress: "Kishanpur Road, Khaga",
+          serviceCategory: "printing" as const,
+          termsAndConditions: DEFAULT_PRINTING_TERMS,
           totalAmount: 1250,
           advanceAmount: 1250,
           balanceAmount: 0,
@@ -248,6 +289,8 @@ export async function checkAndSeedDatabase() {
           customerName: "Vijay Gupta",
           mobile: "9415256300",
           customerAddress: "Main Market, Khaga, Fatehpur",
+          serviceCategory: "printing" as const,
+          termsAndConditions: DEFAULT_PRINTING_TERMS,
           totalAmount: 950,
           advanceAmount: 500,
           balanceAmount: 450,
@@ -277,7 +320,16 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     const settingsDocRef = doc(db, 'settings', 'shiv_settings');
     const docSnap = await getDoc(settingsDocRef);
     if (docSnap.exists()) {
-      return { id: docSnap.id, ...docSnap.data() } as BusinessSettings;
+      const data = docSnap.data() as Partial<BusinessSettings>;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...data,
+        id: docSnap.id,
+        studioTermsAndConditions:
+          data.studioTermsAndConditions ?? DEFAULT_STUDIO_TERMS,
+        printingTermsAndConditions:
+          data.printingTermsAndConditions ?? DEFAULT_PRINTING_TERMS
+      } as BusinessSettings;
     }
     return DEFAULT_SETTINGS;
   } catch (e) {
@@ -288,7 +340,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
 
 export async function updateBusinessSettings(settings: Omit<BusinessSettings, 'id'>): Promise<void> {
   const settingsDocRef = doc(db, 'settings', 'shiv_settings');
-  await setDoc(settingsDocRef, settings);
+  await setDoc(settingsDocRef, stripUndefined(settings));
 }
 
 /**
@@ -356,7 +408,28 @@ export async function addOrder(order: Omit<Order, 'id' | 'orderId' | 'createdAt'
 
 export async function updateOrder(id: string, order: Partial<Order>): Promise<void> {
   const docRef = doc(db, 'orders', id);
-  await updateDoc(docRef, stripUndefined(order));
+  const sanitized = { ...order };
+  if (sanitized.installments) {
+    sanitized.installments = sanitized.installments.map(sanitizeInstallmentForStorage);
+  }
+  await updateDoc(docRef, stripUndefined(sanitized));
+}
+
+export async function updateOrderInstallmentPlan(params: {
+  orderDocId: string;
+  installmentPlanType: InstallmentPlanType;
+  installments: QuotationInstallment[];
+  advanceDeductedForPlan?: number;
+}): Promise<void> {
+  const docRef = doc(db, 'orders', params.orderDocId);
+  await updateDoc(
+    docRef,
+    stripUndefined({
+      installmentPlanType: params.installmentPlanType,
+      installments: params.installments.map(sanitizeInstallmentForStorage),
+      advanceDeductedForPlan: params.advanceDeductedForPlan
+    })
+  );
 }
 
 export async function deleteOrder(id: string): Promise<void> {
@@ -419,11 +492,11 @@ export async function addInvoice(invoice: Omit<Invoice, 'id' | 'invoiceNo' | 'cr
   }
   const invoiceNo = `${prefix}${String(nextNum).padStart(3, '0')}`;
 
-  const newInvoice = {
+  const newInvoice = stripUndefined({
     ...invoice,
     invoiceNo,
     createdAt: new Date().toISOString()
-  };
+  });
   
   const docRef = await addDoc(colRef, newInvoice);
   return { id: docRef.id, ...newInvoice } as Invoice;
@@ -682,6 +755,13 @@ export async function convertQuotationToOrder(params: {
       notes: `Auto-booked from Quotation ${quotData.quotationNo}${quotData.notes ? ` — ${quotData.notes}` : ''}`,
       sourceQuotationId: quotationId,
       sourceQuotationNo: quotData.quotationNo,
+      ...(quotData.paymentPlan && quotData.paymentPlan.length > 0
+        ? {
+            installmentPlanType: quotData.paymentPlanType || 'custom',
+            installments: quotData.paymentPlan.map(sanitizeInstallmentForStorage),
+            advanceDeductedForPlan: quotData.advanceDeductedForPlan
+          }
+        : {}),
       ...(hasPkg
         ? {
             packageId: quotData.sourcePackageId,
@@ -737,6 +817,7 @@ export async function recordPayment(input: {
   paymentDate: string;
   paymentMode: PaymentRecord['paymentMode'];
   transactionRef: string;
+  installmentId?: string;
   notes: string;
 }): Promise<PaymentRecord> {
   if (!input.paymentAmount || input.paymentAmount <= 0) {
@@ -770,6 +851,7 @@ export async function recordPayment(input: {
       p.paymentAmount === input.paymentAmount &&
       p.paymentDate === input.paymentDate &&
       p.paymentMode === input.paymentMode &&
+      (p.installmentId || '') === (input.installmentId || '') &&
       !isNaN(createdMs) &&
       createdMs >= twoMinutesAgo
     );
@@ -808,6 +890,7 @@ export async function recordPayment(input: {
 
     let invoiceSnapData: Invoice | null = null;
     let orderSnapData: Order | null = null;
+    let quotSnapData: Quotation | null = null;
 
     const invRef = input.invoiceId ? doc(db, 'invoices', input.invoiceId) : null;
     const ordRef = input.orderDocId ? doc(db, 'orders', input.orderDocId) : null;
@@ -825,6 +908,35 @@ export async function recordPayment(input: {
       }
     }
 
+    const quotRef = orderSnapData?.sourceQuotationId
+      ? doc(db, 'quotations', orderSnapData.sourceQuotationId)
+      : null;
+    if (quotRef) {
+      const qSnap = await transaction.get(quotRef);
+      if (qSnap.exists()) {
+        quotSnapData = { id: qSnap.id, ...qSnap.data() } as Quotation;
+      }
+    }
+
+    // Apply installment update if an installment was targeted and order has installments
+    let updatedOrderInstallments: QuotationInstallment[] | undefined;
+    let resolvedInstallmentLabel: string | undefined;
+    let resolvedInstallmentNumber: number | undefined;
+
+    if (input.installmentId && orderSnapData?.installments && orderSnapData.installments.length > 0) {
+      const appliedResult = applyPaymentToInstallments({
+        installments: orderSnapData.installments,
+        targetInstallmentId: input.installmentId,
+        paymentAmount: input.paymentAmount,
+        paymentDate: input.paymentDate,
+        paymentMode: input.paymentMode,
+        transactionRef: trimmedRef
+      });
+      updatedOrderInstallments = appliedResult.updatedInstallments;
+      resolvedInstallmentLabel = appliedResult.targetInstallmentLabel;
+      resolvedInstallmentNumber = appliedResult.targetInstallmentNumber;
+    }
+
     if (input.referenceType === 'invoice') {
       if (!invoiceSnapData) {
         throw new Error('Selected invoice record was not found.');
@@ -833,13 +945,13 @@ export async function recordPayment(input: {
       previouslyReceived = invoiceSnapData.advanceAmount;
       remainingBefore = Math.max(0, totalAmount - previouslyReceived);
 
-      if (input.paymentAmount > remainingBefore) {
+      if (input.paymentAmount > remainingBefore + 0.01) {
         throw new Error(
           `Payment amount (₹${input.paymentAmount.toLocaleString('en-IN')}) exceeds remaining invoice balance (₹${remainingBefore.toLocaleString('en-IN')}).`
         );
       }
 
-      const newReceived = previouslyReceived + input.paymentAmount;
+      const newReceived = Math.min(totalAmount, previouslyReceived + input.paymentAmount);
       const newBalance = Math.max(0, totalAmount - newReceived);
       const newStatus: Invoice['status'] =
         newBalance === 0 ? 'Paid' : newReceived > 0 ? 'Partially Paid' : 'Unpaid';
@@ -852,13 +964,28 @@ export async function recordPayment(input: {
         });
       }
 
-      // Sync linked order balance safely if totals match
-      if (ordRef && orderSnapData && orderSnapData.totalAmount === invoiceSnapData.totalAmount) {
-        const syncedOrderReceived = Math.min(orderSnapData.totalAmount, newReceived);
-        const syncedOrderBal = Math.max(0, orderSnapData.totalAmount - syncedOrderReceived);
-        transaction.update(ordRef, {
-          advancePayment: syncedOrderReceived,
-          balancePayment: syncedOrderBal
+      // Sync linked order balance & installments safely
+      if (ordRef && orderSnapData) {
+        const orderUpdates: Record<string, any> = {};
+        if (orderSnapData.totalAmount === invoiceSnapData.totalAmount) {
+          const syncedOrderReceived = Math.min(orderSnapData.totalAmount, newReceived);
+          const syncedOrderBal = Math.max(0, orderSnapData.totalAmount - syncedOrderReceived);
+          orderUpdates.advancePayment = syncedOrderReceived;
+          orderUpdates.balancePayment = syncedOrderBal;
+        }
+        if (updatedOrderInstallments) {
+          orderUpdates.installments = updatedOrderInstallments;
+        }
+        if (Object.keys(orderUpdates).length > 0) {
+          transaction.update(ordRef, orderUpdates);
+        }
+      }
+
+      // Sync linked quotation payment plan if applicable
+      if (quotRef && quotSnapData && updatedOrderInstallments) {
+        transaction.update(quotRef, {
+          paymentPlan: updatedOrderInstallments,
+          updatedAt: new Date().toISOString()
         });
       }
 
@@ -885,6 +1012,9 @@ export async function recordPayment(input: {
         paymentDate: input.paymentDate,
         paymentMode: input.paymentMode,
         transactionRef: trimmedRef,
+        installmentId: input.installmentId || undefined,
+        installmentLabel: resolvedInstallmentLabel,
+        installmentNumber: resolvedInstallmentNumber,
         notes: (input.notes || '').trim(),
         createdAt: now
       });
@@ -899,19 +1029,31 @@ export async function recordPayment(input: {
       previouslyReceived = orderSnapData.advancePayment;
       remainingBefore = Math.max(0, totalAmount - previouslyReceived);
 
-      if (input.paymentAmount > remainingBefore) {
+      if (input.paymentAmount > remainingBefore + 0.01) {
         throw new Error(
           `Payment amount (₹${input.paymentAmount.toLocaleString('en-IN')}) exceeds remaining booking balance (₹${remainingBefore.toLocaleString('en-IN')}).`
         );
       }
 
-      const newReceived = previouslyReceived + input.paymentAmount;
+      const newReceived = Math.min(totalAmount, previouslyReceived + input.paymentAmount);
       const newBalance = Math.max(0, totalAmount - newReceived);
 
       if (ordRef) {
-        transaction.update(ordRef, {
-          advancePayment: newReceived,
-          balancePayment: newBalance
+        transaction.update(
+          ordRef,
+          stripUndefined({
+            advancePayment: newReceived,
+            balancePayment: newBalance,
+            installments: updatedOrderInstallments
+          })
+        );
+      }
+
+      // Sync linked quotation payment plan if applicable
+      if (quotRef && quotSnapData && updatedOrderInstallments) {
+        transaction.update(quotRef, {
+          paymentPlan: updatedOrderInstallments,
+          updatedAt: new Date().toISOString()
         });
       }
 
@@ -947,6 +1089,9 @@ export async function recordPayment(input: {
         paymentDate: input.paymentDate,
         paymentMode: input.paymentMode,
         transactionRef: trimmedRef,
+        installmentId: input.installmentId || undefined,
+        installmentLabel: resolvedInstallmentLabel,
+        installmentNumber: resolvedInstallmentNumber,
         notes: (input.notes || '').trim(),
         createdAt: now
       });

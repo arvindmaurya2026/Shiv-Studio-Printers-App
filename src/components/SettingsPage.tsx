@@ -12,10 +12,18 @@ import {
   HelpCircle,
   Building,
   Download,
-  ShieldCheck
+  ShieldCheck,
+  Camera,
+  Printer
 } from 'lucide-react';
 import { BusinessSettings } from '../types';
-import { updateBusinessSettings, DEFAULT_SETTINGS, exportFullDatabaseBackup } from '../dbService';
+import {
+  updateBusinessSettings,
+  DEFAULT_SETTINGS,
+  DEFAULT_STUDIO_TERMS,
+  DEFAULT_PRINTING_TERMS,
+  exportFullDatabaseBackup
+} from '../dbService';
 
 interface SettingsPageProps {
   settings: BusinessSettings;
@@ -37,7 +45,8 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
   const [upiId, setUpiId] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [qrCodeUrl, setQrCodeUrl] = useState('');
-  const [termsAndConditions, setTermsAndConditions] = useState('');
+  const [studioTermsAndConditions, setStudioTermsAndConditions] = useState('');
+  const [printingTermsAndConditions, setPrintingTermsAndConditions] = useState('');
 
   // Hydrate fields
   useEffect(() => {
@@ -50,7 +59,12 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
       setUpiId(settings.upiId || DEFAULT_SETTINGS.upiId);
       setLogoUrl(settings.logoUrl || '');
       setQrCodeUrl(settings.qrCodeUrl || '');
-      setTermsAndConditions(settings.termsAndConditions || DEFAULT_SETTINGS.termsAndConditions);
+      setStudioTermsAndConditions(
+        settings.studioTermsAndConditions ?? DEFAULT_STUDIO_TERMS
+      );
+      setPrintingTermsAndConditions(
+        settings.printingTermsAndConditions ?? DEFAULT_PRINTING_TERMS
+      );
     }
   }, [settings]);
 
@@ -101,7 +115,12 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
       upiId,
       logoUrl,
       qrCodeUrl,
-      termsAndConditions
+      termsAndConditions:
+        studioTermsAndConditions ||
+        settings.termsAndConditions ||
+        DEFAULT_SETTINGS.termsAndConditions,
+      studioTermsAndConditions,
+      printingTermsAndConditions
     };
 
     try {
@@ -264,18 +283,51 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
 
           <h3 className="text-xs uppercase font-extrabold tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5 pt-4 pb-2 border-b border-slate-100 dark:border-slate-800">
             <FileText className="h-4.5 w-4.5 text-amber-500" />
-            <span>Invoice Footer Terms &amp; Guidelines</span>
+            <span>Service-Based Invoice Terms &amp; Conditions</span>
           </h3>
 
-          <div>
-            <label className="block text-slate-500 dark:text-slate-400 mb-1">Invoice Terms &amp; Conditions</label>
-            <textarea
-              id="set-terms-textarea"
-              rows={4}
-              value={termsAndConditions}
-              onChange={(e) => setTermsAndConditions(e.target.value)}
-              className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none leading-relaxed"
-            />
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="set-studio-terms-textarea"
+                className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-bold mb-1"
+              >
+                <Camera className="h-3.5 w-3.5 text-amber-500" />
+                <span>Studio Service Terms &amp; Conditions</span>
+              </label>
+              <p className="text-[10.5px] text-slate-400 mb-1.5">
+                Automatically displayed and printed on invoices marked as Studio Service (Photography &amp; Studio Packages).
+              </p>
+              <textarea
+                id="set-studio-terms-textarea"
+                rows={4}
+                value={studioTermsAndConditions}
+                onChange={(e) => setStudioTermsAndConditions(e.target.value)}
+                placeholder="Enter Photography & Studio Service terms..."
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y leading-relaxed"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-printing-terms-textarea"
+                className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-bold mb-1"
+              >
+                <Printer className="h-3.5 w-3.5 text-indigo-500" />
+                <span>Printing Press Terms &amp; Conditions</span>
+              </label>
+              <p className="text-[10.5px] text-slate-400 mb-1.5">
+                Automatically displayed and printed on invoices marked as Printing Press (Cards, Sublimation, Binding &amp; Bulk Print).
+              </p>
+              <textarea
+                id="set-printing-terms-textarea"
+                rows={4}
+                value={printingTermsAndConditions}
+                onChange={(e) => setPrintingTermsAndConditions(e.target.value)}
+                placeholder="Enter Printing Press terms..."
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y leading-relaxed"
+              />
+            </div>
           </div>
 
         </div>

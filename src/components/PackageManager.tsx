@@ -185,6 +185,11 @@ export default function PackageManager({
         ? customCategory.trim() || 'Custom'
         : category.trim();
 
+    if (!resolvedCategory) {
+      setError('Package Category is required.');
+      return;
+    }
+
     const cleanedServices = includedServices
       .filter(s => s.serviceName.trim() !== '')
       .map(s => ({
@@ -192,13 +197,8 @@ export default function PackageManager({
         price: 0 // Single final package price is used; individual services do not carry prices
       }));
 
-    if (cleanedServices.length === 0) {
-      setError('Please include at least one service with a Service Name.');
-      return;
-    }
-
     if (!price || price <= 0) {
-      setError('Final Package Price must be greater than ₹0.');
+      setError('Package Price (₹) must be greater than ₹0.');
       return;
     }
 
@@ -224,7 +224,7 @@ export default function PackageManager({
         includedServices: cleanedServices,
         photoVideoDetails: photoVideoDetails.trim(),
         albumDetails: albumDetails.trim(),
-        mediaCounts: mediaCounts.trim() || combinedMediaFallback,
+        mediaCounts: combinedMediaFallback || mediaCounts.trim(),
         packageDuration: packageDuration.trim(),
         otherInclusions: otherInclusions.trim(),
         includedDeliverables: includedDeliverables.trim(),
@@ -344,99 +344,193 @@ export default function PackageManager({
             <span className="text-[10px] text-slate-400 font-bold">Single Final Price Package</span>
           </div>
 
-          {/* 1. Core Package Details & Single Final Price */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Name *</label>
-              <input
-                id="pkg-name-input"
-                type="text"
-                required
-                placeholder="e.g. Royal Wedding Gold Package"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-              />
+          {/* Section 1: Package Details */}
+          <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <span className="h-6 w-6 rounded-lg bg-amber-500 dark:bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0">
+                  1
+                </span>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                    Package Details
+                  </h4>
+                  <p className="text-[10px] text-slate-400 font-semibold">
+                    Core package identity, single final price, and overall photography experience
+                  </p>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100/80 dark:bg-indigo-950/60 text-amber-800 dark:text-indigo-300">
+                Single Final Price
+              </span>
             </div>
 
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Category *</label>
-              <select
-                id="pkg-category-select"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-              >
-                {PACKAGE_CATEGORIES.map(cat => (
-                  <option key={cat} value={cat}>
-                    {cat === 'Custom' ? 'Custom (Enter Custom Category)' : cat}
-                  </option>
-                ))}
-              </select>
-              {category === 'Custom' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="pkg-name-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Package Name <span className="text-red-500">*</span>
+                </label>
                 <input
-                  id="pkg-custom-category-input"
+                  id="pkg-name-input"
                   type="text"
-                  placeholder="Type custom category (e.g. Engagement / Corporate)"
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value)}
-                  className="mt-2 w-full p-2 bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-300 dark:border-indigo-700 rounded-xl dark:text-white font-bold"
+                  required
+                  placeholder="e.g. Royal Wedding Gold Package"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white focus:outline-hidden focus:ring-2 focus:ring-amber-500"
                 />
-              )}
-            </div>
+              </div>
 
-            <div className="bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-200/80 dark:border-indigo-800/60 p-3 rounded-xl">
-              <label className="block text-amber-800 dark:text-indigo-300 font-extrabold uppercase text-[10px] tracking-wider mb-1">
-                Package Price (₹) — Single Final Price *
-              </label>
-              <input
-                id="pkg-price-input"
-                type="number"
-                min={0}
-                required
-                value={price || ''}
-                onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
-                placeholder="e.g. 50000"
-                className="w-full p-2 bg-white dark:bg-slate-900 border border-amber-300 dark:border-indigo-700 rounded-lg dark:text-white font-black text-sm"
-              />
-            </div>
+              <div>
+                <label htmlFor="pkg-category-select" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Package Category <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="pkg-category-select"
+                  required
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                >
+                  {PACKAGE_CATEGORIES.map(cat => (
+                    <option key={cat} value={cat}>
+                      {cat === 'Custom' ? 'Custom (Enter Custom Category)' : cat}
+                    </option>
+                  ))}
+                </select>
+                {category === 'Custom' && (
+                  <input
+                    id="pkg-custom-category-input"
+                    type="text"
+                    placeholder="Type custom category (e.g. Engagement / Corporate)"
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    className="mt-2 w-full p-2 bg-amber-50/70 dark:bg-indigo-950/30 border border-amber-300 dark:border-indigo-700 rounded-xl dark:text-white font-bold"
+                  />
+                )}
+              </div>
 
-            <div className="md:col-span-2">
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Duration</label>
-              <input
-                id="pkg-duration-input"
-                type="text"
-                placeholder="e.g. 2 Days / 10 Hours Full Day"
-                value={packageDuration}
-                onChange={(e) => setPackageDuration(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-              />
+              <div className="bg-amber-50/80 dark:bg-indigo-950/30 border border-amber-200/80 dark:border-indigo-800/60 p-3 rounded-xl">
+                <label
+                  htmlFor="pkg-price-input"
+                  className="block text-amber-800 dark:text-indigo-300 font-extrabold uppercase text-[10px] tracking-wider mb-1"
+                >
+                  Package Price (₹) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="pkg-price-input"
+                  type="number"
+                  min={1}
+                  required
+                  value={price || ''}
+                  onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="e.g. 50000"
+                  className="w-full p-2 bg-white dark:bg-slate-900 border border-amber-300 dark:border-indigo-700 rounded-lg dark:text-white font-black text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                />
+                <span className="text-[10px] text-amber-700/80 dark:text-indigo-300/80 block mt-1">
+                  One single final package price only
+                </span>
+              </div>
             </div>
 
             <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Status *</label>
-              <select
-                id="pkg-status-select"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as PackageStatus)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white font-bold"
-              >
-                <option value="Active">🟢 Active</option>
-                <option value="Inactive">⚪ Inactive</option>
-              </select>
+              <label htmlFor="pkg-description-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                Package Overview Description
+              </label>
+              <textarea
+                id="pkg-description-input"
+                rows={4}
+                placeholder="Explain the overall package, coverage style (candid/cinematic), team size (e.g. 2 photographers + 1 videographer), and general photography experience..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+              <div>
+                <label htmlFor="pkg-status-select" className="block text-slate-500 dark:text-slate-400 mb-1">
+                  Package Status *
+                </label>
+                <select
+                  id="pkg-status-select"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as PackageStatus)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white font-bold"
+                >
+                  <option value="Active">🟢 Active</option>
+                  <option value="Inactive">⚪ Inactive</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="pkg-validity-input" className="block text-slate-500 dark:text-slate-400 mb-1">
+                  Package Validity
+                </label>
+                <input
+                  id="pkg-validity-input"
+                  type="text"
+                  placeholder="e.g. 30 Days from Quotation Date"
+                  value={validity}
+                  onChange={(e) => setValidity(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="pkg-terms-input" className="block text-slate-500 dark:text-slate-400 mb-1">
+                  Terms &amp; Conditions
+                </label>
+                <textarea
+                  id="pkg-terms-input"
+                  rows={2}
+                  placeholder="Payment schedule, delivery timelines, travel policy..."
+                  value={termsAndConditions}
+                  onChange={(e) => setTermsAndConditions(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
+                />
+              </div>
             </div>
           </div>
 
-          {/* 2. Counts, Album, Frame & Overview Specifications */}
-          <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 space-y-4">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-              <Camera className="h-4 w-4 text-amber-500" />
-              <span>Package Counts, Album, Frame &amp; Specifications</span>
-            </h4>
+          {/* Section 2: Delivery Details */}
+          <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <span className="h-6 w-6 rounded-lg bg-indigo-600 dark:bg-amber-500 text-white text-xs font-black flex items-center justify-center shrink-0">
+                  2
+                </span>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+                    <span>Delivery Details</span>
+                  </h4>
+                  <p className="text-[10px] text-slate-400 font-semibold">
+                    Services, coverage duration, counts, album, frames, and included deliverables
+                  </p>
+                </div>
+              </div>
+              <Camera className="h-4.5 w-4.5 text-amber-500 shrink-0" />
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Edited Photos Count</label>
+                <label htmlFor="pkg-duration-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Duration
+                </label>
+                <input
+                  id="pkg-duration-input"
+                  type="text"
+                  placeholder="e.g. 2 Days / 10 Hours Full Day"
+                  value={packageDuration}
+                  onChange={(e) => setPackageDuration(e.target.value)}
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="pkg-edited-photos-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Edited Photos Count
+                </label>
                 <input
                   id="pkg-edited-photos-input"
                   type="text"
@@ -448,7 +542,9 @@ export default function PackageManager({
               </div>
 
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Reels / Cinema Count</label>
+                <label htmlFor="pkg-reels-cinema-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Reels / Cinema Count
+                </label>
                 <input
                   id="pkg-reels-cinema-input"
                   type="text"
@@ -458,33 +554,57 @@ export default function PackageManager({
                   className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Album Details</label>
+                <label htmlFor="pkg-album-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Album Details
+                </label>
                 <textarea
                   id="pkg-album-input"
                   rows={2}
                   placeholder="e.g. 12x36 40-Page Karizma Matte Finish Album with Padded Box"
                   value={albumDetails}
                   onChange={(e) => setAlbumDetails(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Frame Details</label>
+                <label htmlFor="pkg-frame-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                  Frame Details
+                </label>
                 <textarea
                   id="pkg-frame-input"
                   rows={2}
                   placeholder="e.g. 2 Wooden Laminated Wall Frames (12x18) + 1 Table Frame"
                   value={frameDetails}
                   onChange={(e) => setFrameDetails(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
+                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
                 />
               </div>
+            </div>
 
+            <div>
+              <label htmlFor="pkg-deliverables-input" className="block text-slate-600 dark:text-slate-300 font-bold mb-1">
+                Included Deliverables <span className="text-[10px] font-normal text-slate-400">(One item per line)</span>
+              </label>
+              <textarea
+                id="pkg-deliverables-input"
+                rows={4}
+                placeholder={"12×36 Karizma Album (40 Sheets)\n300 Edited High-Res Photos\n2 Wooden Laminated Wall Frames (12x18)\n1 Highlight Film + Full Video on USB"}
+                value={includedDeliverables}
+                onChange={(e) => setIncludedDeliverables(e.target.value)}
+                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Photography &amp; Videography Details</label>
+                <label htmlFor="pkg-photo-video-input" className="block text-slate-500 dark:text-slate-400 mb-1">
+                  Photography &amp; Videography Details
+                </label>
                 <input
                   id="pkg-photo-video-input"
                   type="text"
@@ -496,7 +616,9 @@ export default function PackageManager({
               </div>
 
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Other Package Inclusions</label>
+                <label htmlFor="pkg-other-inclusions-input" className="block text-slate-500 dark:text-slate-400 mb-1">
+                  Other Package Inclusions
+                </label>
                 <input
                   id="pkg-other-inclusions-input"
                   type="text"
@@ -508,174 +630,122 @@ export default function PackageManager({
               </div>
             </div>
 
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Overview Description</label>
-              <textarea
-                id="pkg-description-input"
-                rows={3}
-                placeholder="Overall package overview, event coverage summary, and highlights..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">
-                Included Deliverables <span className="text-[10px] font-normal text-slate-400">(One item per line)</span>
-              </label>
-              <textarea
-                id="pkg-deliverables-input"
-                rows={4}
-                placeholder={"12×36 Karizma Album (40 Sheets)\n300 Edited High-Res Photos\n2 Wooden Laminated Wall Frames (12x18)\n1 Highlight Film + Full Video on USB"}
-                value={includedDeliverables}
-                onChange={(e) => setIncludedDeliverables(e.target.value)}
-                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-y"
-              />
-            </div>
-          </div>
-
-          {/* 3. Custom Option */}
-          <div className="bg-amber-50/40 dark:bg-indigo-950/20 border border-amber-200/70 dark:border-indigo-900/50 rounded-2xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Wand2 className="h-4 w-4 text-amber-500" />
+            {/* Included Services (No individual service pricing) */}
+            <div className="space-y-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/70 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-                    Custom Option
-                  </h4>
-                  <p className="text-[10px] text-slate-400">
-                    Optional customization note or flexible studio option for this package.
+                  <h5 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+                    <Layers className="h-4 w-4 text-amber-500" />
+                    <span>Included Services</span>
+                  </h5>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    List included services and quantities — only the single final package price above applies.
                   </p>
                 </div>
-              </div>
-
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">
-                <input
-                  id="pkg-custom-option-toggle"
-                  type="checkbox"
-                  checked={customOptionEnabled}
-                  onChange={(e) => setCustomOptionEnabled(e.target.checked)}
-                  className="h-4 w-4 accent-amber-500 rounded cursor-pointer"
-                />
-                <span>Allow Custom Option</span>
-              </label>
-            </div>
-
-            {customOptionEnabled && (
-              <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1">Custom Option Details</label>
-                <input
-                  id="pkg-custom-option-details"
-                  type="text"
-                  placeholder="e.g. Extra hour / Drone upgrade / Custom album sheet count available on request"
-                  value={customOptionDetails}
-                  onChange={(e) => setCustomOptionDetails(e.target.value)}
-                  className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-indigo-800 rounded-xl dark:text-white"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 4. Included Services (No individual service pricing) */}
-          <div className="space-y-3 bg-slate-50 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-                  <Layers className="h-4 w-4 text-amber-500" />
-                  <span>Included Services *</span>
-                </h4>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  List included services and quantities — only the single final package price above applies.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={addServiceRow}
-                className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add Service</span>
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {includedServices.map((srv, idx) => (
-                <div
-                  key={srv.id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800"
+                <button
+                  type="button"
+                  onClick={addServiceRow}
+                  className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
                 >
-                  <div className="md:col-span-5">
-                    <label className="block text-[10px] text-slate-400 mb-1">Service Name *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Candid Photography"
-                      value={srv.serviceName}
-                      onChange={(e) => handleServiceChange(idx, 'serviceName', e.target.value)}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
-                    />
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Service</span>
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {includedServices.map((srv, idx) => (
+                  <div
+                    key={srv.id}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start bg-slate-50/70 dark:bg-slate-850/60 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800"
+                  >
+                    <div className="md:col-span-5">
+                      <label className="block text-[10px] text-slate-400 mb-1">Service Name</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Candid Photography"
+                        value={srv.serviceName}
+                        onChange={(e) => handleServiceChange(idx, 'serviceName', e.target.value)}
+                        className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-5">
+                      <label className="block text-[10px] text-slate-400 mb-1">Coverage / Specs</label>
+                      <input
+                        type="text"
+                        placeholder="Coverage details or notes"
+                        value={srv.description}
+                        onChange={(e) => handleServiceChange(idx, 'description', e.target.value)}
+                        className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-1">
+                      <label className="block text-[10px] text-slate-400 mb-1">Qty</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={srv.quantity}
+                        onChange={(e) => handleServiceChange(idx, 'quantity', Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white text-center"
+                      />
+                    </div>
+                    <div className="md:col-span-1 flex items-end justify-end pt-4">
+                      <button
+                        type="button"
+                        onClick={() => removeServiceRow(idx)}
+                        disabled={includedServices.length <= 1}
+                        className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg disabled:opacity-30 cursor-pointer"
+                        title="Remove Service"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="md:col-span-5">
-                    <label className="block text-[10px] text-slate-400 mb-1">Coverage / Specs</label>
-                    <input
-                      type="text"
-                      placeholder="Coverage details or notes"
-                      value={srv.description}
-                      onChange={(e) => handleServiceChange(idx, 'description', e.target.value)}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
-                    />
-                  </div>
-                  <div className="md:col-span-1">
-                    <label className="block text-[10px] text-slate-400 mb-1">Qty</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={srv.quantity}
-                      onChange={(e) => handleServiceChange(idx, 'quantity', Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white text-center"
-                    />
-                  </div>
-                  <div className="md:col-span-1 flex items-end justify-end pt-4">
-                    <button
-                      type="button"
-                      onClick={() => removeServiceRow(idx)}
-                      disabled={includedServices.length <= 1}
-                      className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg disabled:opacity-30 cursor-pointer"
-                      title="Remove Service"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Custom Option */}
+            <div className="bg-amber-50/40 dark:bg-indigo-950/20 border border-amber-200/70 dark:border-indigo-900/50 rounded-xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Wand2 className="h-4 w-4 text-amber-500" />
+                  <div>
+                    <h5 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                      Custom Option
+                    </h5>
+                    <p className="text-[10px] text-slate-400">
+                      Optional customization note or flexible studio option for this package.
+                    </p>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* 5. Validity & Terms */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Package Validity</label>
-              <input
-                id="pkg-validity-input"
-                type="text"
-                placeholder="e.g. 30 Days from Quotation Date"
-                value={validity}
-                onChange={(e) => setValidity(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-              />
-            </div>
+                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <input
+                    id="pkg-custom-option-toggle"
+                    type="checkbox"
+                    checked={customOptionEnabled}
+                    onChange={(e) => setCustomOptionEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-amber-500 rounded cursor-pointer"
+                  />
+                  <span>Allow Custom Option</span>
+                </label>
+              </div>
 
-            <div>
-              <label className="block text-slate-500 dark:text-slate-400 mb-1">Terms &amp; Conditions</label>
-              <textarea
-                id="pkg-terms-input"
-                rows={2}
-                placeholder="Payment schedule, delivery timelines, travel policy..."
-                value={termsAndConditions}
-                onChange={(e) => setTermsAndConditions(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
-              />
+              {customOptionEnabled && (
+                <div>
+                  <label htmlFor="pkg-custom-option-details" className="block text-slate-500 dark:text-slate-400 mb-1">
+                    Custom Option Details
+                  </label>
+                  <input
+                    id="pkg-custom-option-details"
+                    type="text"
+                    placeholder="e.g. Extra hour / Drone upgrade / Custom album sheet count available on request"
+                    value={customOptionDetails}
+                    onChange={(e) => setCustomOptionDetails(e.target.value)}
+                    className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-200 dark:border-indigo-800 rounded-xl dark:text-white"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -803,26 +873,28 @@ export default function PackageManager({
                   )}
 
                   {/* Included Services list (No individual prices) */}
-                  <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1.5">
-                    <p className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
-                      Included Services ({pkg.includedServices?.length || 0})
-                    </p>
-                    <ul className="space-y-1 text-xs">
-                      {(pkg.includedServices || []).map((srv, idx) => (
-                        <li key={srv.id || idx} className="flex items-start justify-between gap-2 text-slate-700 dark:text-slate-300">
-                          <div>
-                            <span className="font-bold">• {srv.serviceName}</span>
-                            {srv.description && (
-                              <span className="text-slate-400 text-[11px]"> — {srv.description}</span>
-                            )}
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                            Qty: {srv.quantity}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  {pkg.includedServices && pkg.includedServices.length > 0 && (
+                    <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1.5">
+                      <p className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
+                        Included Services ({pkg.includedServices.length})
+                      </p>
+                      <ul className="space-y-1 text-xs">
+                        {pkg.includedServices.map((srv, idx) => (
+                          <li key={srv.id || idx} className="flex items-start justify-between gap-2 text-slate-700 dark:text-slate-300">
+                            <div>
+                              <span className="font-bold">• {srv.serviceName}</span>
+                              {srv.description && (
+                                <span className="text-slate-400 text-[11px]"> — {srv.description}</span>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                              Qty: {srv.quantity}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {/* Complete Package Details */}
                   {(pkg.packageDuration ||
@@ -908,9 +980,10 @@ export default function PackageManager({
                   )}
 
                   {pkg.includedDeliverables && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      <strong className="text-slate-700 dark:text-slate-200">Deliverables:</strong> {pkg.includedDeliverables}
-                    </p>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                      <strong className="text-slate-700 dark:text-slate-200 block">Deliverables:</strong>
+                      <p className="whitespace-pre-line leading-relaxed">{pkg.includedDeliverables}</p>
+                    </div>
                   )}
 
                   {pkg.validity && (

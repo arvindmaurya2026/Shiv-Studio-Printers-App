@@ -16,8 +16,24 @@ import {
   Trash2,
   RefreshCw
 } from 'lucide-react';
-import { Customer, Order, OrderCategory, OrderStatus, StudioPackage, PackageServiceItem } from '../types';
+import {
+  Customer,
+  Order,
+  OrderCategory,
+  OrderStatus,
+  StudioPackage,
+  PackageServiceItem,
+  InstallmentPlanType,
+  QuotationInstallment
+} from '../types';
 import { addOrder, updateOrder } from '../dbService';
+import InstallmentPlanEditor from './InstallmentPlanEditor';
+import {
+  buildStandard504010Plan,
+  getAdvanceBeforeInstallments,
+  sanitizeInstallmentForStorage,
+  validateCustomInstallments
+} from '../utils/installmentUtils';
 
 interface OrderFormProps {
   customers: Customer[];
@@ -82,6 +98,10 @@ export default function OrderForm({
   const [packageDuration, setPackageDuration] = useState('');
   const [otherInclusions, setOtherInclusions] = useState('');
 
+  // Optional Installment Plan State
+  const [installmentPlanType, setInstallmentPlanType] = useState<InstallmentPlanType>('none');
+  const [installments, setInstallments] = useState<QuotationInstallment[]>([]);
+
   const activePackages = packages.filter(p => p.status === 'Active');
 
   const formatPackageSpecs = (
@@ -131,6 +151,15 @@ export default function OrderForm({
       setMediaCounts(editingOrder.mediaCounts || '');
       setPackageDuration(editingOrder.packageDuration || '');
       setOtherInclusions(editingOrder.otherInclusions || '');
+      setInstallmentPlanType(
+        editingOrder.installmentPlanType ||
+          (editingOrder.installments && editingOrder.installments.length > 0 ? 'custom' : 'none')
+      );
+      setInstallments(
+        editingOrder.installments
+          ? editingOrder.installments.map(sanitizeInstallmentForStorage)
+          : []
+      );
     } else {
       // Set default service type
       setServiceType(STUDIO_SERVICES[0]);
@@ -149,8 +178,24 @@ export default function OrderForm({
       setMediaCounts('');
       setPackageDuration('');
       setOtherInclusions('');
+      setInstallmentPlanType('none');
+      setInstallments([]);
     }
   }, [editingOrder]);
+
+  // Keep Standard 50-40-10 amounts synchronized when Total Amount or Advance changes
+  useEffect(() => {
+    if (installmentPlanType === 'standard_50_40_10') {
+      setInstallments(prev =>
+        buildStandard504010Plan({
+          totalAmount,
+          advancePaid: advancePayment,
+          existingInstallments: prev,
+          defaultDueDates: [deliveryDate, deliveryDate, deliveryDate]
+        })
+      );
+    }
+  }, [installmentPlanType, totalAmount, advancePayment]);
 
   // Adjust serviceType if category changes
   const handleCategoryChange = (cat: OrderCategory) => {
@@ -268,6 +313,12 @@ export default function OrderForm({
   };
 
   const balancePayment = Math.max(0, totalAmount - advancePayment);
+  const advanceForCustomPlan = getAdvanceBeforeInstallments(
+    advancePayment,
+    editingOrder?.installments,
+    installmentPlanType
+  );
+  const customTargetBalance = Math.max(0, totalAmount - advanceForCustomPlan);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,6 +339,14 @@ export default function OrderForm({
       return;
     }
 
+    if (installmentPlanType === 'custom') {
+      const validation = validateCustomInstallments(installments, customTargetBalance);
+      if (!validation.valid) {
+        setError(validation.error || 'Custom installment amounts must match the remaining balance.');
+        return;
+      }
+    }
+
     setLoading(true);
 
     const selectedCust = customers.find(c => c.id === selectedCustomerId);
@@ -301,6 +360,18 @@ export default function OrderForm({
       .filter(s => s.serviceName.trim() !== '')
       .map(s => ({ ...s, price: 0 }));
     const hasPackageData = Boolean(selectedPackageId || packageName.trim() || cleanedServices.length > 0);
+
+    const sanitizedInstallments =
+      installmentPlanType === 'none'
+        ? []
+        : installmentPlanType === 'standard_50_40_10'
+        ? buildStandard504010Plan({
+            totalAmount,
+            advancePaid: advancePayment,
+            existingInstallments: installments,
+            defaultDueDates: [deliveryDate, deliveryDate, deliveryDate]
+          })
+        : installments.map(sanitizeInstallmentForStorage);
 
     const orderData: Omit<Order, 'id' | 'orderId' | 'createdAt'> = {
       customerId: selectedCustomerId,
@@ -317,6 +388,9 @@ export default function OrderForm({
       balancePayment,
       status,
       notes,
+      installmentPlanType,
+      installments: sanitizedInstallments,
+      advanceDeductedForPlan: installmentPlanType === 'custom' ? advanceForCustomPlan : 0,
       ...(hasPackageData
         ? {
             packageId: selectedPackageId || undefined,
@@ -792,6 +866,24 @@ export default function OrderForm({
             </div>
           </div>
         </div>
+
+        {/* 6b. Optional Installment Payment Plan */}
+        <InstallmentPlanEditor
+          planType={installmentPlanType}
+          installments={installments}
+          totalAmount={totalAmount}
+          advancePaid={
+            installmentPlanType === 'standard_50_40_10'
+              ? advancePayment
+              : advanceForCustomPlan
+          }
+          defaultDueDate={deliveryDate}
+          allowNone={true}
+          onChange={(nextType, nextList) => {
+            setInstallmentPlanType(nextType);
+            setInstallments(nextList);
+          }}
+        />
 
         {/* 7. Status & Notes */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

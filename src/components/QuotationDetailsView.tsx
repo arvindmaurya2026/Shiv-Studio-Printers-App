@@ -35,9 +35,19 @@ import {
   BusinessSettings,
   Order,
   PaymentRecord,
-  Expense
+  Expense,
+  InstallmentPlanType
 } from '../types';
 import { updateQuotation } from '../dbService';
+import InstallmentPlanEditor from './InstallmentPlanEditor';
+import {
+  buildStandard504010Plan,
+  getAdvanceBeforeInstallments,
+  getInstallmentPaidAmount,
+  getInstallmentRemaining,
+  sanitizeInstallmentForStorage,
+  validateCustomInstallments
+} from '../utils/installmentUtils';
 
 interface QuotationDetailsViewProps {
   quotation: Quotation;
@@ -87,56 +97,6 @@ const statusBadgeStyle = (status: QuotationStatus) => {
   }
 };
 
-function buildDefaultPaymentPlan(q: Quotation): QuotationInstallment[] {
-  const total = Math.max(0, Number(q.finalAmount) || 0);
-  const adv = Math.min(total, Math.max(0, Number(q.advanceAmount) || 0));
-  if (total === 0) {
-    return [
-      { id: 'inst_1', label: 'Booking Advance', percentage: 100, amount: 0, dueDate: q.quotationDate, status: 'Pending' }
-    ];
-  }
-
-  if (adv > 0 && adv < total) {
-    const remaining = total - adv;
-    const secondPart = Math.round(remaining * 0.6);
-    const finalPart = Math.max(0, remaining - secondPart);
-    return [
-      {
-        id: 'inst_1',
-        label: 'Booking Confirmation Advance',
-        percentage: Math.round((adv / total) * 100),
-        amount: adv,
-        dueDate: q.validUntil,
-        status: q.linkedOrderId ? 'Paid' : 'Pending'
-      },
-      {
-        id: 'inst_2',
-        label: 'Event Shoot Day Milestone',
-        percentage: Math.round((secondPart / total) * 100),
-        amount: secondPart,
-        dueDate: q.eventSchedule?.[0]?.date || q.validUntil,
-        status: 'Pending'
-      },
-      {
-        id: 'inst_3',
-        label: 'Final Album & Deliverable Handover',
-        percentage: Math.max(0, 100 - Math.round((adv / total) * 100) - Math.round((secondPart / total) * 100)),
-        amount: finalPart,
-        status: 'Pending'
-      }
-    ];
-  }
-
-  const part1 = Math.round(total * 0.3);
-  const part2 = Math.round(total * 0.4);
-  const part3 = Math.max(0, total - part1 - part2);
-  return [
-    { id: 'inst_1', label: 'Booking Advance (30%)', percentage: 30, amount: part1, dueDate: q.validUntil, status: 'Pending' },
-    { id: 'inst_2', label: 'Event Day Shoot (40%)', percentage: 40, amount: part2, dueDate: q.eventSchedule?.[0]?.date || q.validUntil, status: 'Pending' },
-    { id: 'inst_3', label: 'Final Delivery (30%)', percentage: 30, amount: part3, status: 'Pending' }
-  ];
-}
-
 export default function QuotationDetailsView({
   quotation,
   settings,
@@ -154,10 +114,8 @@ export default function QuotationDetailsView({
   onRefresh
 }: QuotationDetailsViewProps) {
   const [termsExpanded, setTermsExpanded] = useState(false);
-  const [savingSection, setSavingSection] = useState<string | null>(null);
+  const [savingSection, setSavingSection] = useState<'schedule' | 'expenses' | 'plan' | null>(null);
   const [sectionFeedback, setSectionFeedback] = useState<string | null>(null);
-
-  // Event expenses inline editor state
   const [editingExpenses, setEditingExpenses] = useState(false);
   const [expenseDrafts, setExpenseDrafts] = useState<QuotationExpenseItem[]>(
     quotation.eventExpenses || []
@@ -165,10 +123,15 @@ export default function QuotationDetailsView({
 
   // Payment plan inline editor state
   const [editingPlan, setEditingPlan] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [planTypeDraft, setPlanTypeDraft] = useState<InstallmentPlanType>(
+    quotation.paymentPlanType ||
+      (quotation.paymentPlan && quotation.paymentPlan.length > 0 ? 'custom' : 'none')
+  );
   const [planDrafts, setPlanDrafts] = useState<QuotationInstallment[]>(
     quotation.paymentPlan && quotation.paymentPlan.length > 0
-      ? quotation.paymentPlan
-      : buildDefaultPaymentPlan(quotation)
+      ? quotation.paymentPlan.map(sanitizeInstallmentForStorage)
+      : []
   );
 
   // Event schedule inline editor state
@@ -219,8 +182,7 @@ export default function QuotationDetailsView({
   const totalAmount = Number(quotation.finalAmount) || 0;
   const recordedPaymentsSum = linkedPayments.reduce((s, p) => s + (Number(p.paymentAmount) || 0), 0);
   const paidInstallmentsSum = (quotation.paymentPlan || [])
-    .filter(inst => inst.status === 'Paid')
-    .reduce((s, inst) => s + (Number(inst.amount) || 0), 0);
+    .reduce((s, inst) => s + getInstallmentPaidAmount(inst), 0);
 
   const paidAmount = linkedOrder
     ? Math.max(Number(linkedOrder.advancePayment) || 0, recordedPaymentsSum)
@@ -265,12 +227,12 @@ export default function QuotationDetailsView({
     ];
   }, [quotation]);
 
-  // Resolved payment plan for display
+  // Resolved payment plan for display (optional — empty if none set)
   const displayedPlan: QuotationInstallment[] = useMemo(() => {
     if (quotation.paymentPlan && quotation.paymentPlan.length > 0) {
-      return quotation.paymentPlan;
+      return quotation.paymentPlan.map(sanitizeInstallmentForStorage);
     }
-    return buildDefaultPaymentPlan(quotation);
+    return [];
   }, [quotation]);
 
   // Event expenses totals
@@ -372,40 +334,50 @@ export default function QuotationDetailsView({
     }
   };
 
-  const applyInstallmentPreset = (preset: '50-50' | '30-40-30' | '25-50-25') => {
-    const total = totalAmount;
-    if (preset === '50-50') {
-      const p1 = Math.round(total * 0.5);
-      setPlanDrafts([
-        { id: `inst_${Date.now()}_1`, label: 'Booking Confirmation (50%)', percentage: 50, amount: p1, dueDate: quotation.validUntil, status: 'Pending' },
-        { id: `inst_${Date.now()}_2`, label: 'Final Delivery Balance (50%)', percentage: 50, amount: Math.max(0, total - p1), status: 'Pending' }
-      ]);
-    } else if (preset === '30-40-30') {
-      const p1 = Math.round(total * 0.3);
-      const p2 = Math.round(total * 0.4);
-      setPlanDrafts([
-        { id: `inst_${Date.now()}_1`, label: 'Booking Advance (30%)', percentage: 30, amount: p1, dueDate: quotation.validUntil, status: 'Pending' },
-        { id: `inst_${Date.now()}_2`, label: 'Event Day Shoot (40%)', percentage: 40, amount: p2, dueDate: displayedEvents[0]?.date || quotation.validUntil, status: 'Pending' },
-        { id: `inst_${Date.now()}_3`, label: 'Album & Final Delivery (30%)', percentage: 30, amount: Math.max(0, total - p1 - p2), status: 'Pending' }
-      ]);
-    } else {
-      const p1 = Math.round(total * 0.25);
-      const p2 = Math.round(total * 0.5);
-      setPlanDrafts([
-        { id: `inst_${Date.now()}_1`, label: 'Token Booking (25%)', percentage: 25, amount: p1, dueDate: quotation.validUntil, status: 'Pending' },
-        { id: `inst_${Date.now()}_2`, label: 'Pre-Event / Shoot Day (50%)', percentage: 50, amount: p2, dueDate: displayedEvents[0]?.date || quotation.validUntil, status: 'Pending' },
-        { id: `inst_${Date.now()}_3`, label: 'Delivery Handover (25%)', percentage: 25, amount: Math.max(0, total - p1 - p2), status: 'Pending' }
-      ]);
-    }
-  };
+  const effectiveAdvanceForPlan = linkedOrder
+    ? getAdvanceBeforeInstallments(paidAmount, quotation.paymentPlan, planTypeDraft)
+    : Math.max(paidAmount, Number(quotation.advanceAmount) || 0);
 
   const savePlan = async () => {
+    setPlanError(null);
+    if (planTypeDraft === 'custom') {
+      const targetCustom = Math.max(0, totalAmount - effectiveAdvanceForPlan);
+      const validation = validateCustomInstallments(planDrafts, targetCustom);
+      if (!validation.valid) {
+        setPlanError(validation.error || 'Custom installment totals must equal remaining balance.');
+        return;
+      }
+    }
+
+    const cleaned =
+      planTypeDraft === 'none'
+        ? []
+        : planTypeDraft === 'standard_50_40_10'
+        ? buildStandard504010Plan({
+            totalAmount,
+            advancePaid: effectiveAdvanceForPlan,
+            existingInstallments: planDrafts,
+            defaultDueDates: [
+              quotation.validUntil,
+              displayedEvents[0]?.date || quotation.validUntil,
+              displayedEvents[0]?.date || quotation.validUntil
+            ]
+          })
+        : planDrafts.map(sanitizeInstallmentForStorage);
+
     setSavingSection('plan');
     try {
-      const cleaned = planDrafts.filter(p => p.label.trim() !== '');
-      await updateQuotation(quotation.id, { paymentPlan: cleaned });
+      await updateQuotation(quotation.id, {
+        paymentPlanType: planTypeDraft,
+        paymentPlan: cleaned,
+        advanceDeductedForPlan: planTypeDraft === 'custom' ? effectiveAdvanceForPlan : 0
+      });
       setEditingPlan(false);
-      setSectionFeedback('Payment plan updated.');
+      setSectionFeedback(
+        planTypeDraft === 'none'
+          ? 'Installment plan cleared.'
+          : 'Payment installment schedule updated.'
+      );
       onRefresh();
     } finally {
       setSavingSection(null);
@@ -414,11 +386,15 @@ export default function QuotationDetailsView({
 
   const toggleInstallmentPaid = async (instId: string) => {
     const basePlan = quotation.paymentPlan && quotation.paymentPlan.length > 0 ? quotation.paymentPlan : displayedPlan;
-    const nextPlan: QuotationInstallment[] = basePlan.map(inst =>
-      inst.id === instId
-        ? { ...inst, status: inst.status === 'Paid' ? 'Pending' : 'Paid' }
-        : inst
-    );
+    const nextPlan: QuotationInstallment[] = basePlan.map(inst => {
+      if (inst.id !== instId) return sanitizeInstallmentForStorage(inst);
+      const isCurrentlyPaid = inst.status === 'Paid';
+      return sanitizeInstallmentForStorage({
+        ...inst,
+        paidAmount: isCurrentlyPaid ? 0 : inst.amount,
+        status: isCurrentlyPaid ? 'Pending' : 'Paid'
+      });
+    });
     setSavingSection('plan');
     try {
       await updateQuotation(quotation.id, { paymentPlan: nextPlan });
@@ -994,111 +970,56 @@ export default function QuotationDetailsView({
               <button
                 type="button"
                 onClick={() => {
+                  setPlanError(null);
+                  setPlanTypeDraft(
+                    quotation.paymentPlanType ||
+                      (displayedPlan.length > 0 ? 'custom' : 'none')
+                  );
                   setPlanDrafts(displayedPlan);
                   setEditingPlan(prev => !prev);
                 }}
                 className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
               >
-                {editingPlan ? 'Cancel Edit' : 'Customize Installments'}
+                {editingPlan
+                  ? 'Cancel Edit'
+                  : displayedPlan.length > 0
+                  ? 'Edit Installment Plan'
+                  : '+ Set Up Installment Plan'}
               </button>
             </div>
 
             {editingPlan ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="font-bold text-slate-400 uppercase text-[10px]">Quick Presets:</span>
-                  <button
-                    type="button"
-                    onClick={() => applyInstallmentPreset('50-50')}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    50% / 50%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyInstallmentPreset('30-40-30')}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    30% / 40% / 30%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyInstallmentPreset('25-50-25')}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    25% / 50% / 25%
-                  </button>
-                </div>
-
-                {planDrafts.map((inst, idx) => (
-                  <div
-                    key={inst.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 text-xs"
-                  >
-                    <input
-                      type="text"
-                      placeholder="Milestone Label"
-                      value={inst.label}
-                      onChange={(e) =>
-                        setPlanDrafts(prev =>
-                          prev.map((row, i) => (i === idx ? { ...row, label: e.target.value } : row))
-                        )
-                      }
-                      className="sm:col-span-5 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-white font-semibold"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="Amount"
-                      value={inst.amount}
-                      onChange={(e) =>
-                        setPlanDrafts(prev =>
-                          prev.map((row, i) =>
-                            i === idx
-                              ? {
-                                  ...row,
-                                  amount: Math.max(0, Number(e.target.value) || 0),
-                                  percentage: totalAmount > 0 ? Math.round(((Number(e.target.value) || 0) / totalAmount) * 100) : 0
-                                }
-                              : row
-                          )
-                        )
-                      }
-                      className="sm:col-span-3 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-white font-bold"
-                    />
-                    <input
-                      type="date"
-                      value={inst.dueDate || ''}
-                      onChange={(e) =>
-                        setPlanDrafts(prev =>
-                          prev.map((row, i) => (i === idx ? { ...row, dueDate: e.target.value } : row))
-                        )
-                      }
-                      className="sm:col-span-3 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-white font-semibold"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setPlanDrafts(prev => prev.filter((_, i) => i !== idx))}
-                      className="sm:col-span-1 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer flex items-center justify-center"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                {planError && (
+                  <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 text-xs font-semibold">
+                    {planError}
                   </div>
-                ))}
+                )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <InstallmentPlanEditor
+                  planType={planTypeDraft}
+                  installments={planDrafts}
+                  totalAmount={totalAmount}
+                  advancePaid={effectiveAdvanceForPlan}
+                  defaultDueDate={displayedEvents[0]?.date || quotation.validUntil}
+                  allowNone={true}
+                  onChange={(nextType, nextList) => {
+                    setPlanError(null);
+                    setPlanTypeDraft(nextType);
+                    setPlanDrafts(nextList);
+                  }}
+                />
+
+                <div className="flex justify-end gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() =>
-                      setPlanDrafts(prev => [
-                        ...prev,
-                        { id: `inst_${Date.now()}`, label: 'Milestone Payment', percentage: 0, amount: 0, status: 'Pending' }
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                    onClick={() => {
+                      setEditingPlan(false);
+                      setPlanError(null);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add Installment</span>
+                    Cancel
                   </button>
                   <button
                     type="button"
@@ -1111,6 +1032,39 @@ export default function QuotationDetailsView({
                   </button>
                 </div>
               </div>
+            ) : displayedPlan.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850/60 border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    No installment plan set (Optional)
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Use Standard 3 Installments (50% - 40% - 10%) or Custom Installments if splitting payments.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlanError(null);
+                    setPlanTypeDraft('standard_50_40_10');
+                    setPlanDrafts(
+                      buildStandard504010Plan({
+                        totalAmount,
+                        advancePaid: effectiveAdvanceForPlan,
+                        defaultDueDates: [
+                          quotation.validUntil,
+                          displayedEvents[0]?.date || quotation.validUntil,
+                          displayedEvents[0]?.date || quotation.validUntil
+                        ]
+                      })
+                    );
+                    setEditingPlan(true);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Apply 50-40-10 or Custom
+                </button>
+              </div>
             ) : (
               <div className="space-y-2.5">
                 {displayedPlan.map((inst, idx) => {
@@ -1120,7 +1074,10 @@ export default function QuotationDetailsView({
                       : totalAmount > 0
                       ? Math.round((inst.amount / totalAmount) * 100)
                       : 0;
+                  const instPaid = getInstallmentPaidAmount(inst);
+                  const instRem = getInstallmentRemaining(inst);
                   const isPaid = inst.status === 'Paid';
+                  const isPartial = inst.status === 'Partially Paid';
                   return (
                     <div
                       key={inst.id || idx}
@@ -1133,11 +1090,13 @@ export default function QuotationDetailsView({
                           </span>
                           <p className="text-xs font-extrabold text-slate-900 dark:text-white">{inst.label}</p>
                         </div>
-                        {inst.dueDate && (
-                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            Target Date: {new Date(inst.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                          </p>
-                        )}
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {inst.dueDate
+                            ? `Due Date: ${new Date(inst.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                            : 'No due date set'}
+                          {instPaid > 0 && ` • Paid: ₹${instPaid.toLocaleString('en-IN')}`}
+                          {isPartial && ` • Due: ₹${instRem.toLocaleString('en-IN')}`}
+                        </p>
                       </div>
 
                       <div className="flex items-center gap-3">
@@ -1151,10 +1110,12 @@ export default function QuotationDetailsView({
                           className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase cursor-pointer transition-colors ${
                             isPaid
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              : isPartial
+                              ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
                               : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                           }`}
                         >
-                          {isPaid ? 'Paid' : 'Pending'}
+                          {inst.status || 'Pending'}
                         </button>
                       </div>
                     </div>
