@@ -23,6 +23,7 @@ import {
   StudioPackage,
   Quotation,
   PaymentRecord,
+  QuickSale,
   OrderCategory,
   InstallmentPlanType,
   QuotationInstallment
@@ -1105,10 +1106,55 @@ export async function recordPayment(input: {
 }
 
 /**
+ * Quick Sale Functions (Direct Walk-In Sales Without Customer Details)
+ */
+export async function getQuickSales(): Promise<QuickSale[]> {
+  const colRef = collection(db, 'quickSales');
+  const snap = await getDocs(query(colRef, orderBy('createdAt', 'desc')));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() } as QuickSale));
+}
+
+export async function addQuickSale(
+  sale: Omit<QuickSale, 'id' | 'saleId' | 'createdAt'>
+): Promise<QuickSale> {
+  const colRef = collection(db, 'quickSales');
+  const currentYear = new Date().getFullYear();
+  const existingSales = await getQuickSales();
+  const prefix = `QS-${currentYear}-`;
+  const yearSales = existingSales.filter(s => s.saleId && s.saleId.startsWith(prefix));
+
+  let nextNum = 1;
+  if (yearSales.length > 0) {
+    const nums = yearSales
+      .map(s => parseInt(s.saleId.split('-').pop() || '', 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  const saleId = `${prefix}${String(nextNum).padStart(3, '0')}`;
+  const now = new Date().toISOString();
+
+  const payload = stripUndefined({
+    ...sale,
+    saleId,
+    createdAt: now
+  });
+
+  const docRef = await addDoc(colRef, payload);
+  return { id: docRef.id, ...payload } as QuickSale;
+}
+
+export async function deleteQuickSale(id: string): Promise<void> {
+  const docRef = doc(db, 'quickSales', id);
+  await deleteDoc(docRef);
+}
+
+/**
  * Full Non-Destructive Backup Export
  */
 export async function exportFullDatabaseBackup() {
-  const [settings, customers, orders, invoices, expenses, packages, quotations, payments] = await Promise.all([
+  const [settings, customers, orders, invoices, expenses, packages, quotations, payments, quickSales] = await Promise.all([
     getBusinessSettings(),
     getCustomers(),
     getOrders(),
@@ -1116,13 +1162,14 @@ export async function exportFullDatabaseBackup() {
     getExpenses(),
     getPackages(),
     getQuotations(),
-    getPayments()
+    getPayments(),
+    getQuickSales()
   ]);
 
   return {
     exportedAt: new Date().toISOString(),
     app: 'Shiv Studio & Printers Management',
-    version: '1.1',
+    version: '1.2',
     collections: {
       settings,
       customers,
@@ -1131,7 +1178,8 @@ export async function exportFullDatabaseBackup() {
       expenses,
       packages,
       quotations,
-      payments
+      payments,
+      quickSales
     }
   };
 }

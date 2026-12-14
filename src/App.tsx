@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
-import { Customer, Order, Expense, BusinessSettings, Invoice, StudioPackage, Quotation, PaymentRecord } from './types';
+import { Customer, Order, Expense, BusinessSettings, Invoice, StudioPackage, Quotation, PaymentRecord, QuickSale } from './types';
 import { 
   getCustomers, 
   getOrders, 
@@ -11,6 +11,7 @@ import {
   getPackages,
   getQuotations,
   getPayments,
+  getQuickSales,
   checkAndSeedDatabase,
   DEFAULT_SETTINGS
 } from './dbService';
@@ -30,6 +31,7 @@ import InvoicePrint from './components/InvoicePrint';
 import PackageManager from './components/PackageManager';
 import QuotationList from './components/QuotationList';
 import PaymentCollection from './components/PaymentCollection';
+import QuickSalePage from './components/QuickSalePage';
 
 import { Camera, Printer, Sparkles, Loader2, ShoppingCart, Wallet } from 'lucide-react';
 
@@ -46,6 +48,7 @@ export default function App() {
   const [packages, setPackages] = useState<StudioPackage[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [quickSales, setQuickSales] = useState<QuickSale[]>([]);
   const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
 
   // App Navigation States
@@ -86,7 +89,8 @@ export default function App() {
         fetchedInvoices,
         fetchedPackages,
         fetchedQuotations,
-        fetchedPayments
+        fetchedPayments,
+        fetchedQuickSales
       ] = await Promise.all([
         getCustomers(),
         getOrders(),
@@ -95,7 +99,8 @@ export default function App() {
         getInvoices(),
         getPackages(),
         getQuotations(),
-        getPayments()
+        getPayments(),
+        getQuickSales()
       ]);
 
       setCustomers(fetchedCustomers);
@@ -106,6 +111,7 @@ export default function App() {
       setPackages(fetchedPackages);
       setQuotations(fetchedQuotations);
       setPayments(fetchedPayments);
+      setQuickSales(fetchedQuickSales);
     } catch (e) {
       console.error('Error fetching data: ', e);
     } finally {
@@ -192,7 +198,11 @@ export default function App() {
           orders={orders}
           expenses={expenses}
           invoices={invoices}
+          quickSales={quickSales}
           setActiveTab={setActiveTab}
+          onQuickSale={() => {
+            setActiveTab('quicksale');
+          }}
           onNewOrder={() => {
             setActiveTab('orders');
             setShowOrderForm(true);
@@ -204,6 +214,15 @@ export default function App() {
           onNewExpense={() => {
             setActiveTab('expenses');
           }}
+        />
+      )}
+
+      {/* QUICK SALE VIEW */}
+      {activeTab === 'quicksale' && (
+        <QuickSalePage
+          quickSales={quickSales}
+          packages={packages}
+          onRefresh={fetchAllData}
         />
       )}
 
@@ -381,6 +400,8 @@ export default function App() {
           orders={orders}
           expenses={expenses}
           customers={customers}
+          quickSales={quickSales}
+          payments={payments}
         />
       )}
 

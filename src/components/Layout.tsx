@@ -19,7 +19,8 @@ import {
   MapPin,
   FileText,
   Package,
-  FileCheck2
+  FileCheck2,
+  Zap
 } from 'lucide-react';
 import { BusinessSettings } from '../types';
 
@@ -50,6 +51,7 @@ export default function Layout({
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'quicksale', label: 'Quick Sale', icon: Zap },
     { id: 'customers', label: 'Customers (CRM)', icon: Users },
     { id: 'quotations', label: 'Quotations', icon: FileCheck2 },
     { id: 'packages', label: 'Packages', icon: Package },

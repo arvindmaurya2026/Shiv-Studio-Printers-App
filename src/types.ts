@@ -248,3 +248,24 @@ export interface PaymentRecord {
   createdAt: string;
 }
 
+export type QuickSalePaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Other';
+export type QuickSalePaymentStatus = 'Paid' | 'Partially Paid' | 'Unpaid';
+
+export interface QuickSale {
+  id: string;
+  saleId: string;
+  productName: string;
+  quantity: number;
+  sellingPrice: number;
+  subtotal: number;
+  discount: number;
+  finalAmount: number;
+  receivedAmount: number;
+  paymentMode: QuickSalePaymentMode;
+  paymentStatus: QuickSalePaymentStatus;
+  saleDate: string;
+  saleDateTime: string;
+  notes?: string;
+  createdAt: string;
+}
+

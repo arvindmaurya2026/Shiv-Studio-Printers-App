@@ -13,17 +13,20 @@ import {
   PlusCircle, 
   Coins, 
   FileSpreadsheet,
-  AlertCircle
+  AlertCircle,
+  Zap
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, Cell, PieChart, Pie } from 'recharts';
-import { Customer, Order, Expense, Invoice } from '../types';
+import { Customer, Order, Expense, Invoice, QuickSale } from '../types';
 
 interface DashboardProps {
   customers: Customer[];
   orders: Order[];
   expenses: Expense[];
   invoices?: Invoice[]; // Optional fallback for safety
+  quickSales?: QuickSale[];
   setActiveTab: (tab: string) => void;
+  onQuickSale?: () => void;
   onNewOrder: () => void;
   onNewCustomer: () => void;
   onNewExpense: () => void;
@@ -34,7 +37,9 @@ export default function Dashboard({
   orders,
   expenses,
   invoices = [],
+  quickSales = [],
   setActiveTab,
+  onQuickSale,
   onNewOrder,
   onNewCustomer,
   onNewExpense
@@ -50,15 +55,23 @@ export default function Dashboard({
   const pendingOrders = orders.filter(o => o.status === 'Pending' || o.status === 'Processing').length;
   const completedOrders = orders.filter(o => o.status === 'Ready' || o.status === 'Delivered').length;
 
-  // Monthly Revenue (all orders created in this month)
-  const monthlyRevenue = orders
+  // Monthly Revenue (bookings/orders + quick sales created in this month)
+  const monthlyOrderRevenue = orders
     .filter(o => o.createdAt.startsWith(currentMonthStr))
     .reduce((sum, o) => sum + o.totalAmount, 0);
+  const monthlyQuickSaleRevenue = quickSales
+    .filter(q => (q.saleDate || q.createdAt).startsWith(currentMonthStr))
+    .reduce((sum, q) => sum + q.finalAmount, 0);
+  const monthlyRevenue = monthlyOrderRevenue + monthlyQuickSaleRevenue;
 
-  // Daily Revenue (all orders created today)
-  const dailyRevenue = orders
+  // Daily Revenue (bookings/orders + quick sales today)
+  const dailyOrderRevenue = orders
     .filter(o => o.orderDate === todayStr)
     .reduce((sum, o) => sum + o.totalAmount, 0);
+  const dailyQuickSaleRevenue = quickSales
+    .filter(q => q.saleDate === todayStr)
+    .reduce((sum, q) => sum + q.finalAmount, 0);
+  const dailyRevenue = dailyOrderRevenue + dailyQuickSaleRevenue;
 
   // Monthly Expense (expenses logged in this month)
   const monthlyExpense = expenses
@@ -88,9 +101,15 @@ export default function Dashboard({
       const dateStr = d.toISOString().split('T')[0];
       const displayDate = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
-      const daySales = orders
+      const dayOrderSales = orders
         .filter(o => o.orderDate === dateStr)
         .reduce((sum, o) => sum + o.totalAmount, 0);
+
+      const dayQuickSales = quickSales
+        .filter(q => q.saleDate === dateStr)
+        .reduce((sum, q) => sum + q.finalAmount, 0);
+
+      const daySales = dayOrderSales + dayQuickSales;
 
       const dayExpenses = expenses
         .filter(e => e.date === dateStr)
@@ -108,7 +127,7 @@ export default function Dashboard({
 
   const chartData = getLast7DaysData();
 
-  // Category Distribution (Studio vs Printing)
+  // Category Distribution (Studio vs Printing vs Quick Sales)
   const getCategoryData = () => {
     const studioSales = orders
       .filter(o => o.category === 'studio')
@@ -118,9 +137,13 @@ export default function Dashboard({
       .filter(o => o.category === 'printing')
       .reduce((sum, o) => sum + o.totalAmount, 0);
 
+    const directQuickSales = quickSales
+      .reduce((sum, q) => sum + q.finalAmount, 0);
+
     return [
       { name: 'Studio Services', value: studioSales, color: '#f59e0b' },
-      { name: 'Printing Press', value: printingSales, color: '#4f46e5' }
+      { name: 'Printing Press', value: printingSales, color: '#4f46e5' },
+      { name: 'Quick Sales (Walk-In)', value: directQuickSales, color: '#10b981' }
     ];
   };
 
@@ -142,10 +165,20 @@ export default function Dashboard({
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Real-time overview of Shiv Studio &amp; Printing Press</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onQuickSale && (
+            <button
+              id="dash-quick-sale-btn"
+              onClick={onQuickSale}
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
+            >
+              <Zap className="h-4 w-4" />
+              <span>Quick Sale</span>
+            </button>
+          )}
           <button 
             id="dash-quick-order"
             onClick={onNewOrder}
-            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors"
+            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
           >
             <ShoppingCart className="h-4 w-4" />
             <span>Book Studio/Print Order</span>
@@ -153,7 +186,7 @@ export default function Dashboard({
           <button 
             id="dash-quick-customer"
             onClick={onNewCustomer}
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors"
+            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
           >
             <UserPlus className="h-4 w-4" />
             <span>Add Customer</span>
@@ -161,7 +194,7 @@ export default function Dashboard({
           <button 
             id="dash-quick-expense"
             onClick={onNewExpense}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors border border-slate-700"
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors border border-slate-700 cursor-pointer"
           >
             <Coins className="h-4 w-4" />
             <span>Log Shop Expense</span>
@@ -183,7 +216,10 @@ export default function Dashboard({
                 Active
               </span>
             </div>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">Today's: ₹{dailyRevenue.toLocaleString('en-IN')}</p>
+            <p className="text-[10px] text-slate-400 dark:text-slate-500">
+              Today&apos;s: ₹{dailyRevenue.toLocaleString('en-IN')}
+              {monthlyQuickSaleRevenue > 0 && ` • Quick Sales: ₹${monthlyQuickSaleRevenue.toLocaleString('en-IN')}`}
+            </p>
           </div>
           <div className="h-12 w-12 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 rounded-xl flex items-center justify-center text-emerald-600 dark:text-emerald-400">
             <TrendingUp className="h-6 w-6" />
@@ -331,13 +367,13 @@ export default function Dashboard({
         </div>
 
         {/* Division Sales Distribution */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs transition-colors flex flex-col h-96">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs transition-colors flex flex-col min-h-96">
           <div className="mb-4">
             <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">Department Sales</h3>
-            <p className="text-xs text-slate-400">Revenue split between Studio &amp; Printing</p>
+            <p className="text-xs text-slate-400">Revenue split across Studio, Printing &amp; Quick Sales</p>
           </div>
-          <div className="flex-1 flex flex-col justify-center items-center relative">
-            <div className="w-full h-48">
+          <div className="flex-1 flex flex-col justify-center items-center">
+            <div className="relative w-full h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -356,9 +392,11 @@ export default function Dashboard({
                   <Tooltip formatter={(value: any) => `₹${value.toLocaleString('en-IN')}`} />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[calc(50%+24px)] text-center pointer-events-none">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                 <span className="text-[10px] uppercase font-bold text-slate-400">Total Gross</span>
-                <p className="text-base font-black text-slate-800 dark:text-white">₹{(categoryData[0].value + categoryData[1].value).toLocaleString('en-IN')}</p>
+                <p className="text-base font-black text-slate-800 dark:text-white">
+                  ₹{categoryData.reduce((s, d) => s + d.value, 0).toLocaleString('en-IN')}
+                </p>
               </div>
             </div>
 

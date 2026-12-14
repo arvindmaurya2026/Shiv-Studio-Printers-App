@@ -1,77 +1,158 @@
-import React, { useState } from 'react';
-import { 
-  TrendingUp, 
-  Calendar, 
-  FileSpreadsheet, 
-  Printer, 
-  TrendingDown, 
-  Layers, 
-  BadgeIndianRupee, 
-  PieChart as PieIcon, 
-  Receipt,
-  Download,
-  AlertCircle,
-  HelpCircle,
-  Coins
+import React, { useMemo, useState } from 'react';
+import {
+  TrendingUp,
+  Printer,
+  TrendingDown,
+  BadgeIndianRupee,
+  Zap,
+  ShoppingCart,
+  Wallet
 } from 'lucide-react';
-import { Order, Expense, Customer } from '../types';
+import { Order, Expense, Customer, QuickSale, PaymentRecord, PaymentMode } from '../types';
 
 interface ReportsProps {
   orders: Order[];
   expenses: Expense[];
   customers: Customer[];
+  quickSales?: QuickSale[];
+  payments?: PaymentRecord[];
 }
 
-export default function Reports({ orders, expenses, customers }: ReportsProps) {
-  const [reportTab, setReportTab] = useState<'daily' | 'monthly' | 'pl'>('pl');
-  
+export default function Reports({
+  orders,
+  expenses,
+  customers,
+  quickSales = [],
+  payments = []
+}: ReportsProps) {
+  const [reportTab, setReportTab] = useState<'pl' | 'daily' | 'monthly' | 'payment_modes'>('pl');
+  const [paymentModeScope, setPaymentModeScope] = useState<'monthly' | 'daily' | 'all'>('monthly');
+
   // Dates
   const [selectedDay, setSelectedDay] = useState(new Date().toISOString().split('T')[0]);
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().substring(0, 7)); // "YYYY-MM"
 
-  // 1. Calculations: Daily Report
+  // 1. Daily Sales Report (Orders + Quick Sales — strictly non-overlapping collections)
   const dailyOrders = orders.filter(o => o.orderDate === selectedDay);
+  const dailyQuickSales = quickSales.filter(q => q.saleDate === selectedDay);
   const dailyExpenses = expenses.filter(e => e.date === selectedDay);
 
-  const totalDailySales = dailyOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-  const totalDailyCollected = dailyOrders.reduce((sum, o) => sum + o.advancePayment, 0);
-  const totalDailyOutstanding = dailyOrders.reduce((sum, o) => sum + o.balancePayment, 0);
+  const dailyOrderSales = dailyOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const dailyOrderCollected = dailyOrders.reduce((sum, o) => sum + o.advancePayment, 0);
+  const dailyQuickSaleRevenue = dailyQuickSales.reduce((sum, q) => sum + q.finalAmount, 0);
+  const dailyQuickSaleCollected = dailyQuickSales.reduce(
+    (sum, q) => sum + (Number(q.receivedAmount ?? q.finalAmount) || 0),
+    0
+  );
+
+  const totalDailySales = dailyOrderSales + dailyQuickSaleRevenue;
+  const totalDailyCollected = dailyOrderCollected + dailyQuickSaleCollected;
   const totalDailyExpenses = dailyExpenses.reduce((sum, e) => sum + e.amount, 0);
 
-  // 2. Calculations: Monthly Report
+  // 2. Monthly Sales Report (Orders + Quick Sales)
   const monthlyOrders = orders.filter(o => o.createdAt.startsWith(selectedMonth));
+  const monthlyQuickSales = quickSales.filter(q =>
+    (q.saleDate || q.createdAt).startsWith(selectedMonth)
+  );
   const monthlyExpenses = expenses.filter(e => e.date.startsWith(selectedMonth));
 
-  const totalMonthlySales = monthlyOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-  const totalMonthlyCollected = monthlyOrders.reduce((sum, o) => sum + o.advancePayment, 0);
-  const totalMonthlyOutstanding = monthlyOrders.reduce((sum, o) => sum + o.balancePayment, 0);
+  const monthlyOrderSales = monthlyOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const monthlyOrderCollected = monthlyOrders.reduce((sum, o) => sum + o.advancePayment, 0);
+  const monthlyOrderOutstanding = monthlyOrders.reduce((sum, o) => sum + o.balancePayment, 0);
+
+  const monthlyQuickSaleRevenue = monthlyQuickSales.reduce((sum, q) => sum + q.finalAmount, 0);
+  const monthlyQuickSaleCollected = monthlyQuickSales.reduce(
+    (sum, q) => sum + (Number(q.receivedAmount ?? q.finalAmount) || 0),
+    0
+  );
+
+  const totalMonthlySales = monthlyOrderSales + monthlyQuickSaleRevenue;
+  const totalMonthlyCollected = monthlyOrderCollected + monthlyQuickSaleCollected;
   const totalMonthlyExpenses = monthlyExpenses.reduce((sum, e) => sum + e.amount, 0);
 
   // Profit and Loss calculations
-  const grossProfit = totalMonthlySales;
-  const netProfit = grossProfit - totalMonthlyExpenses;
+  const netProfit = totalMonthlySales - totalMonthlyExpenses;
 
-  // Print Report Handler
+  // 3. Payment Mode Wise Report (Disjoint collections: Quick Sales + Recorded Payment Receipts)
+  const paymentModeRows = useMemo(() => {
+    const modes: PaymentMode[] = ['Cash', 'UPI', 'Bank Transfer', 'Card', 'Other'];
+
+    const scopedQuickSales = quickSales.filter(q => {
+      if (paymentModeScope === 'daily') return q.saleDate === selectedDay;
+      if (paymentModeScope === 'monthly') return (q.saleDate || q.createdAt).startsWith(selectedMonth);
+      return true;
+    });
+
+    const scopedPayments = payments.filter(p => {
+      if (paymentModeScope === 'daily') return p.paymentDate === selectedDay;
+      if (paymentModeScope === 'monthly') return (p.paymentDate || p.createdAt).startsWith(selectedMonth);
+      return true;
+    });
+
+    return modes.map(mode => {
+      const qsMatches = scopedQuickSales.filter(q => q.paymentMode === mode);
+      const payMatches = scopedPayments.filter(p => p.paymentMode === mode);
+
+      const quickSaleAmount = qsMatches.reduce(
+        (sum, q) => sum + (Number(q.receivedAmount ?? q.finalAmount) || 0),
+        0
+      );
+      const bookingPaymentAmount = payMatches.reduce(
+        (sum, p) => sum + (Number(p.paymentAmount) || 0),
+        0
+      );
+
+      return {
+        mode,
+        quickSaleCount: qsMatches.length,
+        quickSaleAmount,
+        bookingPaymentCount: payMatches.length,
+        bookingPaymentAmount,
+        totalAmount: quickSaleAmount + bookingPaymentAmount
+      };
+    });
+  }, [quickSales, payments, paymentModeScope, selectedDay, selectedMonth]);
+
+  const paymentModeTotals = useMemo(() => {
+    return paymentModeRows.reduce(
+      (acc, r) => ({
+        quickSaleCount: acc.quickSaleCount + r.quickSaleCount,
+        quickSaleAmount: acc.quickSaleAmount + r.quickSaleAmount,
+        bookingPaymentCount: acc.bookingPaymentCount + r.bookingPaymentCount,
+        bookingPaymentAmount: acc.bookingPaymentAmount + r.bookingPaymentAmount,
+        totalAmount: acc.totalAmount + r.totalAmount
+      }),
+      {
+        quickSaleCount: 0,
+        quickSaleAmount: 0,
+        bookingPaymentCount: 0,
+        bookingPaymentAmount: 0,
+        totalAmount: 0
+      }
+    );
+  }, [paymentModeRows]);
+
   const handlePrintReport = () => {
     window.print();
   };
 
   return (
     <div className="space-y-6">
-      
       {/* Title Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-colors">
         <div>
           <h2 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
             <TrendingUp className="h-5.5 w-5.5 text-indigo-500" />
-            <span>Financial Statements &amp; Audit Logs</span>
+            <span>Financial Statements &amp; Sales Reports</span>
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">Generate daily sales slips, monthly cashflow audits, and Profit &amp; Loss statements</p>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Bookings, Quick Sales (walk-in counter), payment mode audits &amp; Profit &amp; Loss statements
+          </p>
         </div>
         <button
           id="print-report-btn"
           onClick={handlePrintReport}
-          className="flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+          className="flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0 print:hidden"
         >
           <Printer className="h-4.5 w-4.5" />
           <span>Print Financial Sheet</span>
@@ -79,49 +160,56 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 p-1.5 rounded-xl">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 p-1.5 rounded-xl print:hidden">
         <button
           id="report-tab-pl"
           onClick={() => setReportTab('pl')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all ${
+          className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
             reportTab === 'pl'
               ? 'bg-amber-500 text-white shadow-xs'
               : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          📊 Monthly Profit &amp; Loss Statement
+          📊 Monthly Profit &amp; Loss
         </button>
         <button
           id="report-tab-daily"
           onClick={() => setReportTab('daily')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all ${
+          className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
             reportTab === 'daily'
               ? 'bg-amber-500 text-white shadow-xs'
               : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          🌅 Daily Business Ledger
+          🌅 Daily Sales Report
         </button>
         <button
           id="report-tab-monthly"
           onClick={() => setReportTab('monthly')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition-all ${
+          className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
             reportTab === 'monthly'
               ? 'bg-amber-500 text-white shadow-xs'
               : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          📅 Monthly Sales Breakdown
+          📅 Monthly Sales Report
+        </button>
+        <button
+          id="report-tab-payment-modes"
+          onClick={() => setReportTab('payment_modes')}
+          className={`py-2.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+            reportTab === 'payment_modes'
+              ? 'bg-amber-500 text-white shadow-xs'
+              : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          💳 Payment Mode Report
         </button>
       </div>
 
-      {/* Report Auditing View Areas */}
-
-      {/* VIEW: PROFIT AND LOSS STATEMENT */}
+      {/* VIEW 1: PROFIT AND LOSS STATEMENT */}
       {reportTab === 'pl' && (
         <div id="print-area-pl" className="space-y-6">
-          
-          {/* Select month row */}
           <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl text-xs font-bold">
             <span className="text-slate-500">Select Auditing Month:</span>
             <input
@@ -133,14 +221,16 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
             />
           </div>
 
-          {/* Quick Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
               <div className="space-y-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase">Gross Sales Booked</p>
-                <h3 className="text-2xl font-black text-slate-800 dark:text-white">₹{totalMonthlySales.toLocaleString('en-IN')}</h3>
-                <p className="text-[9px] text-slate-400">Advance Collected: ₹{totalMonthlyCollected.toLocaleString('en-IN')}</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase">Total Revenue (Orders + Quick Sales)</p>
+                <h3 className="text-2xl font-black text-slate-800 dark:text-white">
+                  ₹{totalMonthlySales.toLocaleString('en-IN')}
+                </h3>
+                <p className="text-[9.5px] text-slate-400">
+                  Bookings: ₹{monthlyOrderSales.toLocaleString('en-IN')} • Quick Sales: ₹{monthlyQuickSaleRevenue.toLocaleString('en-IN')}
+                </p>
               </div>
               <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl">
                 <TrendingUp className="h-6 w-6" />
@@ -150,8 +240,10 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
               <div className="space-y-1">
                 <p className="text-[10px] font-bold text-slate-400 uppercase">Total Shop Overheads</p>
-                <h3 className="text-2xl font-black text-red-500">₹{totalMonthlyExpenses.toLocaleString('en-IN')}</h3>
-                <p className="text-[9px] text-slate-400">Utility bills &amp; salaries</p>
+                <h3 className="text-2xl font-black text-red-500">
+                  ₹{totalMonthlyExpenses.toLocaleString('en-IN')}
+                </h3>
+                <p className="text-[9.5px] text-slate-400">Utility bills &amp; salaries</p>
               </div>
               <div className="p-3 bg-red-50 dark:bg-red-950/30 text-red-500 rounded-xl">
                 <TrendingDown className="h-6 w-6" />
@@ -164,37 +256,50 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
                 <h3 className={`text-2xl font-black ${netProfit >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
                   ₹{netProfit.toLocaleString('en-IN')}
                 </h3>
-                <p className="text-[9px] text-slate-400">{netProfit >= 0 ? 'Surplus Earned' : 'Loss Encountered'}</p>
+                <p className="text-[9.5px] text-slate-400">
+                  Collected Cashflow: ₹{totalMonthlyCollected.toLocaleString('en-IN')}
+                </p>
               </div>
               <div className="p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl">
                 <BadgeIndianRupee className="h-6 w-6" />
               </div>
             </div>
-
           </div>
 
-          {/* Statement details card */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 transition-colors space-y-6">
             <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">Statement of Profit &amp; Loss</h3>
+              <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">
+                Statement of Profit &amp; Loss ({selectedMonth})
+              </h3>
               <p className="text-xs text-slate-400">Shiv Studio &amp; Printers | Khaga, Fatehpur, UP</p>
             </div>
 
             <div className="space-y-3.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-              
               <div className="flex justify-between border-b border-slate-50 dark:border-slate-800/60 pb-2">
-                <span>Revenue (A): Gross Booked Orders</span>
-                <span className="font-bold text-slate-850 dark:text-white">₹{totalMonthlySales.toLocaleString('en-IN')}</span>
+                <span>Revenue (A1): Regular Bookings &amp; Orders ({monthlyOrders.length})</span>
+                <span className="font-bold text-slate-850 dark:text-white">
+                  ₹{monthlyOrderSales.toLocaleString('en-IN')}
+                </span>
               </div>
 
               <div className="flex justify-between border-b border-slate-50 dark:border-slate-800/60 pb-2 pl-4 text-slate-500 text-[11px]">
-                <span>- Of which is cash collected as advances</span>
-                <span>₹{totalMonthlyCollected.toLocaleString('en-IN')}</span>
+                <span>- Collected advances &amp; payments on orders</span>
+                <span>₹{monthlyOrderCollected.toLocaleString('en-IN')}</span>
               </div>
 
               <div className="flex justify-between border-b border-slate-50 dark:border-slate-800/60 pb-2 pl-4 text-slate-500 text-[11px]">
-                <span>- Of which is outstanding balance</span>
-                <span>₹{totalMonthlyOutstanding.toLocaleString('en-IN')}</span>
+                <span>- Outstanding booking balance due</span>
+                <span>₹{monthlyOrderOutstanding.toLocaleString('en-IN')}</span>
+              </div>
+
+              <div className="flex justify-between border-b border-slate-50 dark:border-slate-800/60 pb-2 text-emerald-600 dark:text-emerald-400">
+                <span>Revenue (A2): Quick Sales / Walk-In Counter ({monthlyQuickSales.length})</span>
+                <span className="font-bold">₹{monthlyQuickSaleRevenue.toLocaleString('en-IN')}</span>
+              </div>
+
+              <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2 text-slate-900 dark:text-white font-extrabold">
+                <span>Total Combined Revenue (A = A1 + A2)</span>
+                <span>₹{totalMonthlySales.toLocaleString('en-IN')}</span>
               </div>
 
               <div className="flex justify-between border-b border-slate-50 dark:border-slate-800/60 pb-2 text-red-500">
@@ -211,21 +316,18 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
 
               <div className="flex justify-between border-t-2 border-double border-slate-200 dark:border-slate-800 pt-3 text-sm font-black text-slate-800 dark:text-white">
                 <span>Net Estimated Business Profit (A - B)</span>
-                <span className={netProfit >= 0 ? "text-emerald-500" : "text-red-500"}>
+                <span className={netProfit >= 0 ? 'text-emerald-500' : 'text-red-500'}>
                   ₹{netProfit.toLocaleString('en-IN')}
                 </span>
               </div>
-
             </div>
           </div>
-
         </div>
       )}
 
-      {/* VIEW: DAILY BUSINESS LEDGER */}
+      {/* VIEW 2: DAILY SALES REPORT */}
       {reportTab === 'daily' && (
         <div id="print-area-daily" className="space-y-6">
-          
           <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl text-xs font-bold">
             <span className="text-slate-500">Select Business Day:</span>
             <input
@@ -237,21 +339,65 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* Sales ledger list */}
+          {/* Daily Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Daily Sales</span>
+              <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                ₹{totalDailySales.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-emerald-500 font-bold">
+                Collected: ₹{totalDailyCollected.toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Bookings &amp; Orders</span>
+              <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">
+                ₹{dailyOrderSales.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">{dailyOrders.length} order(s)</span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Quick Sales (Walk-In)</span>
+              <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                ₹{dailyQuickSaleRevenue.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">{dailyQuickSales.length} direct sale(s)</span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Daily Expenses</span>
+              <p className="text-xl font-black text-red-500 mt-1">
+                ₹{totalDailyExpenses.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">{dailyExpenses.length} expense(s)</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Regular Bookings Ledger */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs transition-colors">
-              <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-                Daily Bookings Log (₹{totalDailySales.toLocaleString('en-IN')})
+              <h3 className="font-extrabold text-xs text-slate-800 dark:text-white uppercase tracking-wider mb-3 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                <ShoppingCart className="h-4 w-4 text-amber-500" />
+                <span>Bookings &amp; Orders (₹{dailyOrderSales.toLocaleString('en-IN')})</span>
               </h3>
               {dailyOrders.length === 0 ? (
-                <p className="text-center py-8 text-xs text-slate-400 font-semibold">No bookings registered on this day.</p>
+                <p className="text-center py-8 text-xs text-slate-400 font-semibold">
+                  No bookings registered on this day.
+                </p>
               ) : (
-                <div className="space-y-3.5 max-h-[300px] overflow-y-auto">
+                <div className="space-y-3 max-h-[300px] overflow-y-auto">
                   {dailyOrders.map(ord => (
-                    <div key={ord.id} className="p-3 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-xl flex items-center justify-between text-xs font-semibold">
+                    <div
+                      key={ord.id}
+                      className="p-3 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-xl flex items-center justify-between text-xs font-semibold"
+                    >
                       <div>
-                        <p className="font-extrabold text-slate-800 dark:text-white">{ord.orderId} - {ord.customerName}</p>
+                        <p className="font-extrabold text-slate-800 dark:text-white">
+                          {ord.orderId} - {ord.customerName}
+                        </p>
                         <span className="text-[10px] text-slate-400">{ord.serviceType}</span>
                       </div>
                       <div className="text-right">
@@ -264,17 +410,61 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
               )}
             </div>
 
+            {/* Quick Sales Ledger */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs transition-colors">
+              <h3 className="font-extrabold text-xs text-slate-800 dark:text-white uppercase tracking-wider mb-3 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                <Zap className="h-4 w-4 text-emerald-500" />
+                <span>Quick Sales / Walk-In (₹{dailyQuickSaleRevenue.toLocaleString('en-IN')})</span>
+              </h3>
+              {dailyQuickSales.length === 0 ? (
+                <p className="text-center py-8 text-xs text-slate-400 font-semibold">
+                  No Quick Sales recorded on this day.
+                </p>
+              ) : (
+                <div className="space-y-3 max-h-[300px] overflow-y-auto">
+                  {dailyQuickSales.map(qs => (
+                    <div
+                      key={qs.id}
+                      className="p-3 bg-emerald-50/40 dark:bg-emerald-950/15 border border-emerald-200/50 dark:border-emerald-900/30 rounded-xl flex items-center justify-between text-xs font-semibold"
+                    >
+                      <div>
+                        <p className="font-extrabold text-slate-800 dark:text-white">
+                          {qs.saleId} • {qs.productName}
+                        </p>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                          Qty: {qs.quantity} × ₹{qs.sellingPrice} • {qs.paymentMode}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-emerald-700 dark:text-emerald-400 font-black">
+                          ₹{qs.finalAmount.toLocaleString('en-IN')}
+                        </p>
+                        <span className="text-[10px] uppercase font-bold text-emerald-600">
+                          {qs.paymentStatus}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Overheads ledger list */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs transition-colors">
-              <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
-                Daily Shop Expenses Log (₹{totalDailyExpenses.toLocaleString('en-IN')})
+              <h3 className="font-extrabold text-xs text-slate-800 dark:text-white uppercase tracking-wider mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+                Daily Shop Expenses (₹{totalDailyExpenses.toLocaleString('en-IN')})
               </h3>
               {dailyExpenses.length === 0 ? (
-                <p className="text-center py-8 text-xs text-slate-400 font-semibold">No expenses recorded on this day.</p>
+                <p className="text-center py-8 text-xs text-slate-400 font-semibold">
+                  No expenses recorded on this day.
+                </p>
               ) : (
-                <div className="space-y-3.5 max-h-[300px] overflow-y-auto">
+                <div className="space-y-3 max-h-[300px] overflow-y-auto">
                   {dailyExpenses.map(exp => (
-                    <div key={exp.id} className="p-3 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-xl flex items-center justify-between text-xs font-semibold">
+                    <div
+                      key={exp.id}
+                      className="p-3 bg-slate-50 dark:bg-slate-850 border border-slate-100 dark:border-slate-800 rounded-xl flex items-center justify-between text-xs font-semibold"
+                    >
                       <div>
                         <p className="font-extrabold text-slate-800 dark:text-white">{exp.title}</p>
                         <span className="text-[10px] text-slate-400">{exp.category}</span>
@@ -285,16 +475,13 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
                 </div>
               )}
             </div>
-
           </div>
-
         </div>
       )}
 
-      {/* VIEW: MONTHLY SALES BREAKDOWN */}
+      {/* VIEW 3: MONTHLY SALES BREAKDOWN */}
       {reportTab === 'monthly' && (
         <div id="print-area-monthly" className="space-y-6">
-          
           <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl text-xs font-bold">
             <span className="text-slate-500">Select Auditing Month:</span>
             <input
@@ -306,11 +493,46 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Combined Monthly Sales</span>
+              <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                ₹{totalMonthlySales.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-emerald-500 font-bold">
+                {monthlyOrders.length + monthlyQuickSales.length} total transactions
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Regular Bookings &amp; Orders</span>
+              <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">
+                ₹{monthlyOrderSales.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">{monthlyOrders.length} booking(s)</span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Quick Sales (Walk-In)</span>
+              <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                ₹{monthlyQuickSaleRevenue.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">{monthlyQuickSales.length} direct sale(s)</span>
+            </div>
+          </div>
+
+          {/* Table 1: Regular Customer Orders & Bookings */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs transition-colors">
-            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider p-4 pb-2 border-b border-slate-100 dark:border-slate-800">
-              Orders Log Summary - {selectedMonth} (₹{totalMonthlySales.toLocaleString('en-IN')})
+            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider p-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <ShoppingCart className="h-4 w-4 text-amber-500" />
+                <span>Customer Bookings &amp; Orders — {selectedMonth}</span>
+              </span>
+              <span className="text-amber-600 dark:text-amber-400 font-black">
+                ₹{monthlyOrderSales.toLocaleString('en-IN')}
+              </span>
             </h3>
-            
+
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs font-medium">
                 <thead>
@@ -328,7 +550,7 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
                   {monthlyOrders.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="text-center py-8 text-slate-400">
-                        No orders recorded during this month.
+                        No bookings/orders recorded during this month.
                       </td>
                     </tr>
                   ) : (
@@ -338,8 +560,8 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
                         <td className="py-3 px-4">{ord.orderDate}</td>
                         <td className="py-3 px-4 font-bold text-slate-800 dark:text-white">{ord.customerName}</td>
                         <td className="py-3 px-4">{ord.serviceType}</td>
-                        <td className="py-3 px-4 font-bold text-slate-800 dark:text-white">₹{ord.totalAmount}</td>
-                        <td className="py-3 px-4 text-emerald-600">₹{ord.advancePayment}</td>
+                        <td className="py-3 px-4 font-bold text-slate-800 dark:text-white">₹{ord.totalAmount.toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 text-emerald-600">₹{ord.advancePayment.toLocaleString('en-IN')}</td>
                         <td className="py-3 px-4 uppercase font-extrabold text-[10px]">{ord.status}</td>
                       </tr>
                     ))
@@ -349,9 +571,206 @@ export default function Reports({ orders, expenses, customers }: ReportsProps) {
             </div>
           </div>
 
+          {/* Table 2: Distinct Quick Sales (Direct Counter Sales) */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs transition-colors">
+            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider p-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Zap className="h-4 w-4 text-emerald-500" />
+                <span>Quick Sales (Direct Walk-In Without Customer) — {selectedMonth}</span>
+              </span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-black">
+                ₹{monthlyQuickSaleRevenue.toLocaleString('en-IN')}
+              </span>
+            </h3>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs font-medium">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider bg-slate-50/50 dark:bg-slate-900/50">
+                    <th className="py-2.5 px-4">Sale ID</th>
+                    <th className="py-2.5 px-4">Date &amp; Time</th>
+                    <th className="py-2.5 px-4">Product Name</th>
+                    <th className="py-2.5 px-4 text-center">Qty × Price</th>
+                    <th className="py-2.5 px-4 text-right">Final Amount</th>
+                    <th className="py-2.5 px-4 text-center">Payment Mode</th>
+                    <th className="py-2.5 px-4 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="text-slate-600 dark:text-slate-300">
+                  {monthlyQuickSales.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center py-8 text-slate-400">
+                        No Quick Sales recorded during this month.
+                      </td>
+                    </tr>
+                  ) : (
+                    monthlyQuickSales.map(qs => (
+                      <tr key={qs.id} className="border-b border-slate-50 dark:border-slate-800/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
+                        <td className="py-3 px-4 font-mono font-bold text-slate-800 dark:text-white">{qs.saleId}</td>
+                        <td className="py-3 px-4">
+                          {new Date(qs.saleDateTime || qs.createdAt).toLocaleString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </td>
+                        <td className="py-3 px-4 font-bold text-slate-800 dark:text-white">{qs.productName}</td>
+                        <td className="py-3 px-4 text-center">
+                          {qs.quantity} × ₹{qs.sellingPrice.toLocaleString('en-IN')}
+                          {qs.discount > 0 && ` (-₹${qs.discount.toLocaleString('en-IN')})`}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-emerald-600 dark:text-emerald-400">
+                          ₹{qs.finalAmount.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-4 text-center font-bold">{qs.paymentMode}</td>
+                        <td className="py-3 px-4 text-center uppercase font-extrabold text-[10px] text-emerald-600">
+                          {qs.paymentStatus}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
+      {/* VIEW 4: PAYMENT MODE WISE REPORT */}
+      {reportTab === 'payment_modes' && (
+        <div id="print-area-payment-modes" className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl text-xs font-bold">
+            <div className="flex items-center gap-2">
+              {(['monthly', 'daily', 'all'] as const).map(scope => (
+                <button
+                  key={scope}
+                  type="button"
+                  onClick={() => setPaymentModeScope(scope)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    paymentModeScope === scope
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {scope === 'monthly' ? 'Monthly' : scope === 'daily' ? 'Daily' : 'All Time'}
+                </button>
+              ))}
+            </div>
+
+            {paymentModeScope === 'monthly' && (
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">Month:</span>
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
+                />
+              </div>
+            )}
+
+            {paymentModeScope === 'daily' && (
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">Day:</span>
+                <input
+                  type="date"
+                  value={selectedDay}
+                  onChange={(e) => setSelectedDay(e.target.value)}
+                  className="p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg dark:text-white"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Payment Mode Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Collected (All Modes)</span>
+              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+                ₹{paymentModeTotals.totalAmount.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-indigo-500 font-bold">
+                {paymentModeTotals.quickSaleCount + paymentModeTotals.bookingPaymentCount} transactions
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">From Quick Sales</span>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                ₹{paymentModeTotals.quickSaleAmount.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">
+                {paymentModeTotals.quickSaleCount} walk-in sale(s)
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+              <span className="text-[10px] font-bold text-slate-400 uppercase block">From Bookings &amp; Invoices</span>
+              <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
+                ₹{paymentModeTotals.bookingPaymentAmount.toLocaleString('en-IN')}
+              </p>
+              <span className="text-[10px] text-slate-400 font-bold">
+                {paymentModeTotals.bookingPaymentCount} payment receipt(s)
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs">
+            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider p-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-emerald-500" />
+              <span>Payment Mode Wise Breakdown</span>
+            </h3>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs font-semibold">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50 dark:bg-slate-900/50">
+                    <th className="py-3 px-5">Payment Mode</th>
+                    <th className="py-3 px-5 text-right">Quick Sales (Walk-In)</th>
+                    <th className="py-3 px-5 text-right">Bookings &amp; Invoices</th>
+                    <th className="py-3 px-5 text-right">Combined Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
+                  {paymentModeRows.map(row => (
+                    <tr key={row.mode} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
+                      <td className="py-3.5 px-5 font-extrabold text-slate-900 dark:text-white">{row.mode}</td>
+                      <td className="py-3.5 px-5 text-right">
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          ₹{row.quickSaleAmount.toLocaleString('en-IN')}
+                        </span>
+                        <span className="block text-[10px] text-slate-400">{row.quickSaleCount} sale(s)</span>
+                      </td>
+                      <td className="py-3.5 px-5 text-right">
+                        <span className="font-bold text-amber-600 dark:text-amber-400">
+                          ₹{row.bookingPaymentAmount.toLocaleString('en-IN')}
+                        </span>
+                        <span className="block text-[10px] text-slate-400">{row.bookingPaymentCount} receipt(s)</span>
+                      </td>
+                      <td className="py-3.5 px-5 text-right font-black text-sm text-slate-900 dark:text-white">
+                        ₹{row.totalAmount.toLocaleString('en-IN')}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-50 dark:bg-slate-850 font-black text-slate-900 dark:text-white">
+                    <td className="py-3.5 px-5 uppercase">Total</td>
+                    <td className="py-3.5 px-5 text-right text-emerald-600 dark:text-emerald-400">
+                      ₹{paymentModeTotals.quickSaleAmount.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-3.5 px-5 text-right text-amber-600 dark:text-amber-400">
+                      ₹{paymentModeTotals.bookingPaymentAmount.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-3.5 px-5 text-right text-base">
+                      ₹{paymentModeTotals.totalAmount.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
