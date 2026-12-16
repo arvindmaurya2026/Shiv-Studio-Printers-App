@@ -118,19 +118,19 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
     <div id="invoice-overlay" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl transition-colors max-w-3xl mx-auto">
       
       {/* 1. Control Action Bar (Hidden during window.print) */}
-      <div id="invoice-control-bar" className="bg-slate-100 dark:bg-slate-800 px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden transition-colors">
-        <div className="flex items-center gap-2">
-          <Receipt className="h-5 w-5 text-amber-500" />
-          <span className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">A4 Printable Receipt</span>
+      <div id="invoice-control-bar" className="bg-slate-100 dark:bg-slate-800 px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden transition-colors">
+        <div className="flex items-center gap-2 min-w-0">
+          <Receipt className="h-5 w-5 text-amber-500 shrink-0" />
+          <span className="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-white uppercase tracking-wider truncate">A4 Printable Receipt</span>
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             id="inv-print-btn"
             onClick={handlePrint}
-            className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 min-h-[38px] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4 shrink-0" />
             <span>Print Invoice</span>
           </button>
 
@@ -138,25 +138,25 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
             id="inv-download-pdf-btn"
             onClick={handleDownloadPDF}
             disabled={isDownloading}
-            className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3 sm:px-4 py-2 min-h-[38px] rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>{isDownloading ? 'Downloading...' : 'Download PDF'}</span>
           </button>
           
           <button
             id="inv-share-btn"
             onClick={handleWhatsAppShare}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 sm:px-4 py-2 min-h-[38px] rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Share2 className="h-4 w-4" />
+            <Share2 className="h-4 w-4 shrink-0" />
             <span>WhatsApp Share</span>
           </button>
 
           <button
             id="inv-close-btn"
             onClick={onClose}
-            className="p-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-650 rounded-xl text-slate-600 dark:text-slate-300 transition-colors"
+            className="p-2 min-h-[38px] min-w-[38px] flex items-center justify-center bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-650 rounded-xl text-slate-600 dark:text-slate-300 transition-colors shrink-0 cursor-pointer"
           >
             <X className="h-4.5 w-4.5" />
           </button>
@@ -164,10 +164,10 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
       </div>
 
       {/* 2. Main A4 Printable Area */}
-      <div id="print-receipt-a4" className="print-invoice-target p-8 bg-white text-slate-800 print:p-0 print:text-black">
+      <div id="print-receipt-a4" className="print-invoice-target p-4 sm:p-8 bg-white text-slate-800 print:p-0 print:text-black">
         
         {/* Invoice Header */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 pb-6 border-b-2 border-slate-200">
+        <div className="flex flex-col md:flex-row print:flex-row md:items-start print:items-start justify-between gap-6 pb-6 border-b-2 border-slate-200">
           
           {/* Company Details Left */}
           <div className="space-y-3 flex-1">
@@ -246,8 +246,8 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
         </div>
 
         {/* Invoice Items table */}
-        <div className="py-6">
-          <table className="w-full text-left border-collapse text-xs font-semibold">
+        <div className="py-6 overflow-x-auto print:overflow-visible">
+          <table className="w-full min-w-[480px] sm:min-w-0 text-left border-collapse text-xs font-semibold">
             <thead>
               <tr className="border-b-2 border-slate-200 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 <th className="py-2.5">Sl.</th>
@@ -345,34 +345,34 @@ export default function InvoicePrint({ order, settings, customers, onClose }: In
           </div>
 
           {/* Pricing breakdowns */}
-          <div className="space-y-2.5 text-xs font-semibold text-slate-600">
+          <div className="space-y-2.5 text-xs font-semibold text-slate-600 tabular-nums">
             
-            <div className="flex justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
               <span>Gross Total Amount</span>
               <span className="text-slate-800">₹{order.totalAmount.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
               <span>Discount</span>
               <span className="text-slate-800">₹0.00</span>
             </div>
 
-            <div className="flex justify-between border-b border-slate-100 pb-1.5">
+            <div className="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
               <span>Advance Paid Amount</span>
               <span className="text-emerald-600 font-bold">₹{order.advancePayment.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between border-b-2 border-double border-slate-200 py-2.5 text-sm font-black text-slate-800">
+            <div className="flex justify-between gap-2 border-b-2 border-double border-slate-200 py-2.5 text-sm font-black text-slate-800">
               <span className="uppercase">Net Outstanding Balance</span>
-              <span className={balanceDue > 0 ? "text-amber-600 text-base" : "text-emerald-600 text-base"}>
+              <span className={balanceDue > 0 ? "text-amber-600 text-base shrink-0" : "text-emerald-600 text-base shrink-0"}>
                 ₹{balanceDue.toLocaleString('en-IN')}
               </span>
             </div>
 
             {/* Signature Area */}
-            <div className="pt-8 text-center flex justify-between items-end text-[10px] font-bold text-slate-400 mt-6 uppercase">
+            <div className="pt-8 text-center flex flex-wrap print:flex-nowrap justify-between items-end gap-4 text-[10px] font-bold text-slate-400 mt-6 uppercase">
               <div>
-                <div className="h-12 border-b border-slate-200 w-36 mb-1" />
+                <div className="h-12 border-b border-slate-200 w-28 sm:w-36 print:w-36 mb-1" />
                 <p>Customer Signature</p>
               </div>
               <div className="text-right">

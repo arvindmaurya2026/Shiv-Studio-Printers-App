@@ -13,7 +13,8 @@ import {
   limit,
   runTransaction
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { createUserWithEmailAndPassword, signOut as signOutAuth } from 'firebase/auth';
+import { db, auth, getSecondaryAuth } from './firebase';
 import { 
   Customer, 
   Order, 
@@ -26,12 +27,90 @@ import {
   QuickSale,
   OrderCategory,
   InstallmentPlanType,
-  QuotationInstallment
+  QuotationInstallment,
+  ExternalStudio,
+  TransferOrder,
+  TransferOrderPayment,
+  TransferOrderStatusHistory,
+  TransferOrderStatus,
+  TransferPaymentStatus,
+  TransferOrderPriority,
+  TransferPaymentMode,
+  TransferOrderFileRef,
+  TransferServiceItem,
+  TransferOrderEvent,
+  TransferWorkRequirement,
+  TransferWorkStatus,
+  TransferCrewRoleNeed,
+  DesignationCategory,
+  StaffDesignation,
+  StaffMember,
+  StaffStatus,
+  StaffPaymentType,
+  CrewAssignment,
+  CrewAssignmentStatus,
+  CrewChargeType,
+  StaffPayment,
+  StaffPaymentChargeType,
+  StaffPaymentMode,
+  StaffUserLink
 } from './types';
 import {
   applyPaymentToInstallments,
   sanitizeInstallmentForStorage
 } from './utils/installmentUtils';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write'
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map(provider => ({
+          providerId: provider.providerId,
+          email: provider.email
+        })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
 export const DEFAULT_STUDIO_TERMS =
   "1. 50% advance payment is required to confirm event booking.\n2. Photo selection and album layouts must be reviewed and approved before printing.\n3. Remaining balance payment must be cleared prior to final album and video delivery.\n4. Standard editing & album delivery takes 15-30 days after photo selection.\n5. Raw files are provided only if explicitly included in the booking package.";
@@ -1151,10 +1230,2572 @@ export async function deleteQuickSale(id: string): Promise<void> {
 }
 
 /**
+ * Studio Transfer Orders Module Functions
+ * Collections:
+ * - externalStudios
+ * - transferOrders
+ * - transferOrderPayments
+ * - transferOrderStatusHistory
+ */
+
+export function computeTransferPaymentStatus(
+  totalAmount: number,
+  paidAmount: number
+): TransferPaymentStatus {
+  if (paidAmount <= 0) return 'Unpaid';
+  if (totalAmount > 0 && paidAmount >= totalAmount) return 'Paid';
+  return 'Partially Paid';
+}
+
+export async function getExternalStudios(): Promise<ExternalStudio[]> {
+  const path = 'externalStudios';
+  try {
+    const colRef = collection(db, path);
+    const snap = await getDocs(query(colRef, orderBy('createdAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as ExternalStudio));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addExternalStudio(input: {
+  studioName: string;
+  contactPerson?: string;
+  mobile?: string;
+  address?: string;
+  notes?: string;
+}): Promise<ExternalStudio> {
+  const studioName = input.studioName.trim();
+  if (!studioName) {
+    throw new Error('Studio Name is required.');
+  }
+
+  const existing = await getExternalStudios();
+  let nextNum = 1;
+  if (existing.length > 0) {
+    const nums = existing
+      .map(s => parseInt((s.studioCode || '').replace('EXT-', ''), 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  const studioCode = `EXT-${String(nextNum).padStart(3, '0')}`;
+  const now = new Date().toISOString();
+
+  const payload = stripUndefined({
+    studioCode,
+    studioName,
+    contactPerson: (input.contactPerson || '').trim(),
+    mobile: (input.mobile || '').trim(),
+    address: (input.address || '').trim(),
+    notes: (input.notes || '').trim(),
+    createdAt: now,
+    updatedAt: now
+  });
+
+  const path = 'externalStudios';
+  try {
+    const docRef = await addDoc(collection(db, path), payload);
+    return { id: docRef.id, ...payload } as ExternalStudio;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateExternalStudio(
+  id: string,
+  updates: Partial<Omit<ExternalStudio, 'id' | 'studioCode' | 'createdAt'>>
+): Promise<void> {
+  const path = `externalStudios/${id}`;
+  try {
+    const cleanUpdates: Record<string, any> = {
+      updatedAt: new Date().toISOString()
+    };
+    if (updates.studioName !== undefined) cleanUpdates.studioName = updates.studioName.trim();
+    if (updates.contactPerson !== undefined) cleanUpdates.contactPerson = updates.contactPerson.trim();
+    if (updates.mobile !== undefined) cleanUpdates.mobile = updates.mobile.trim();
+    if (updates.address !== undefined) cleanUpdates.address = updates.address.trim();
+    if (updates.notes !== undefined) cleanUpdates.notes = updates.notes.trim();
+
+    await updateDoc(doc(db, 'externalStudios', id), cleanUpdates);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteExternalStudio(id: string): Promise<void> {
+  const path = `externalStudios/${id}`;
+  try {
+    await deleteDoc(doc(db, 'externalStudios', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function getTransferOrders(): Promise<TransferOrder[]> {
+  const path = 'transferOrders';
+  try {
+    const colRef = collection(db, path);
+    const snap = await getDocs(query(colRef, orderBy('createdAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as TransferOrder));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function getTransferOrderPayments(): Promise<TransferOrderPayment[]> {
+  const path = 'transferOrderPayments';
+  try {
+    const colRef = collection(db, path);
+    const snap = await getDocs(query(colRef, orderBy('createdAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as TransferOrderPayment));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function getTransferOrderStatusHistory(): Promise<TransferOrderStatusHistory[]> {
+  const path = 'transferOrderStatusHistory';
+  try {
+    const colRef = collection(db, path);
+    const snap = await getDocs(query(colRef, orderBy('changedAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as TransferOrderStatusHistory));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function generateNextTransferOrderId(existingOrders: TransferOrder[]): string {
+  const currentYear = new Date().getFullYear();
+  const prefix = `STO-${currentYear}-`;
+  const yearOrders = existingOrders.filter(
+    o => o.transferOrderId && o.transferOrderId.startsWith(prefix)
+  );
+  let nextNum = 1;
+  if (yearOrders.length > 0) {
+    const nums = yearOrders
+      .map(o => parseInt(o.transferOrderId.split('-').pop() || '', 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  return `${prefix}${String(nextNum).padStart(3, '0')}`;
+}
+
+function generateNextTransferReceiptNo(existingPayments: TransferOrderPayment[]): string {
+  const currentYear = new Date().getFullYear();
+  const prefix = `TOR-${currentYear}-`;
+  const yearPayments = existingPayments.filter(
+    p => p.receiptNo && p.receiptNo.startsWith(prefix)
+  );
+  let nextNum = 1;
+  if (yearPayments.length > 0) {
+    const nums = yearPayments
+      .map(p => parseInt(p.receiptNo.split('-').pop() || '', 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  return `${prefix}${String(nextNum).padStart(3, '0')}`;
+}
+
+function sanitizeFilesForStorage(files: TransferOrderFileRef[] = []): TransferOrderFileRef[] {
+  return files.slice(0, 30).map(f =>
+    stripUndefined({
+      id: f.id || `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      category: f.category || 'Other Documents',
+      fileName: (f.fileName || 'Attachment').slice(0, 200),
+      fileType: (f.fileType || '').slice(0, 100),
+      fileSize: typeof f.fileSize === 'number' && f.fileSize >= 0 ? f.fileSize : 0,
+      fileUrl: (f.fileUrl || '').slice(0, 1000),
+      previewDataUrl:
+        f.previewDataUrl && f.previewDataUrl.length <= 180000 ? f.previewDataUrl : '',
+      notes: (f.notes || '').slice(0, 500),
+      addedAt: f.addedAt || new Date().toISOString()
+    })
+  );
+}
+
+export async function addTransferOrder(input: {
+  studioId?: string;
+  createNewStudio?: boolean;
+  studioName: string;
+  contactPerson?: string;
+  mobile?: string;
+  address?: string;
+  studioNotes?: string;
+  orderDate: string;
+  workCategory: string;
+  customWorkCategory?: string;
+  workTitle: string;
+  workDescription?: string;
+  quantity: number;
+  deliveryDate: string;
+  priority: TransferOrderPriority;
+  referenceNumber?: string;
+  files?: TransferOrderFileRef[];
+  fileNotes?: string;
+  workChargesTotal?: number;
+  discount?: number;
+  isDraft?: boolean;
+  eventsCount?: number;
+  requirementsCount?: number;
+  totalAmount: number;
+  advanceReceived: number;
+  paymentMode: TransferPaymentMode;
+  paymentDate: string;
+  paymentReference?: string;
+  paymentNotes?: string;
+  internalNotes?: string;
+}): Promise<{
+  order: TransferOrder;
+  createdStudio?: ExternalStudio;
+  initialPayment?: TransferOrderPayment;
+}> {
+  const studioName = input.studioName.trim();
+  if (!studioName) {
+    throw new Error('Studio Name is required.');
+  }
+  const totalAmount = Math.max(0, Number(input.totalAmount) || 0);
+  if (!input.isDraft && totalAmount <= 0) {
+    throw new Error('Total Order Amount must be greater than ₹0 (or save as Draft).');
+  }
+  const advanceReceived = Math.max(0, Number(input.advanceReceived) || 0);
+  if (advanceReceived > totalAmount + 0.01) {
+    throw new Error('Advance Received cannot exceed Total Order Amount.');
+  }
+
+  let resolvedStudioId = (input.studioId || '').trim();
+  let createdStudio: ExternalStudio | undefined;
+
+  if (!resolvedStudioId || input.createNewStudio) {
+    createdStudio = await addExternalStudio({
+      studioName,
+      contactPerson: input.contactPerson,
+      mobile: input.mobile,
+      address: input.address,
+      notes: input.studioNotes
+    });
+    resolvedStudioId = createdStudio.id;
+  }
+
+  const [existingOrders, existingPayments] = await Promise.all([
+    getTransferOrders(),
+    advanceReceived > 0 ? getTransferOrderPayments() : Promise.resolve([])
+  ]);
+
+  const transferOrderId = generateNextTransferOrderId(existingOrders);
+  const paidAmount = Math.min(totalAmount, advanceReceived);
+  const remainingAmount = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+  const paymentStatus = computeTransferPaymentStatus(totalAmount, paidAmount);
+  const now = new Date().toISOString();
+
+  const resolvedCategory =
+    input.workCategory === 'Other' && input.customWorkCategory?.trim()
+      ? input.customWorkCategory.trim()
+      : input.workCategory.trim();
+
+  const orderPayload = stripUndefined({
+    transferOrderId,
+    studioId: resolvedStudioId,
+    studioName,
+    contactPerson: (input.contactPerson || '').trim(),
+    mobile: (input.mobile || '').trim(),
+    address: (input.address || '').trim(),
+    studioNotes: (input.studioNotes || '').trim(),
+    orderDate: input.orderDate,
+    workCategory: resolvedCategory || 'Multi-Service',
+    customWorkCategory: (input.customWorkCategory || '').trim(),
+    workTitle: (input.workTitle || resolvedCategory || 'Studio Work').trim(),
+    workDescription: (input.workDescription || '').trim(),
+    quantity: Math.max(1, Number(input.quantity) || 1),
+    deliveryDate: input.deliveryDate || input.orderDate,
+    priority: input.priority || 'Normal',
+    referenceNumber: (input.referenceNumber || '').trim(),
+    files: sanitizeFilesForStorage(input.files || []),
+    fileNotes: (input.fileNotes || '').trim(),
+    workChargesTotal:
+      input.workChargesTotal !== undefined ? Math.max(0, Number(input.workChargesTotal) || 0) : undefined,
+    discount: input.discount !== undefined ? Math.max(0, Number(input.discount) || 0) : undefined,
+    isDraft: input.isDraft !== undefined ? Boolean(input.isDraft) : undefined,
+    eventsCount: input.eventsCount !== undefined ? Math.max(0, Number(input.eventsCount) || 0) : undefined,
+    requirementsCount:
+      input.requirementsCount !== undefined ? Math.max(0, Number(input.requirementsCount) || 0) : undefined,
+    totalAmount,
+    paidAmount,
+    remainingAmount,
+    status: 'New' as TransferOrderStatus,
+    paymentStatus,
+    internalNotes: (input.internalNotes || '').trim(),
+    createdAt: now,
+    updatedAt: now
+  });
+
+  let savedOrder: TransferOrder;
+  try {
+    const docRef = await addDoc(collection(db, 'transferOrders'), orderPayload);
+    savedOrder = { id: docRef.id, ...orderPayload } as TransferOrder;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'transferOrders');
+  }
+
+  // Record initial status history
+  try {
+    await addDoc(collection(db, 'transferOrderStatusHistory'), {
+      transferOrderDocId: savedOrder.id,
+      transferOrderId: savedOrder.transferOrderId,
+      fromStatus: 'Created',
+      toStatus: 'New' as TransferOrderStatus,
+      note: input.isDraft ? 'Transfer order saved as Draft' : 'Transfer order received and logged',
+      changedBy: auth.currentUser?.email || 'Admin',
+      changedAt: now
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'transferOrderStatusHistory');
+  }
+
+  let initialPayment: TransferOrderPayment | undefined;
+  if (paidAmount > 0) {
+    const receiptNo = generateNextTransferReceiptNo(existingPayments);
+    const paymentPayload = stripUndefined({
+      receiptNo,
+      transferOrderDocId: savedOrder.id,
+      transferOrderId: savedOrder.transferOrderId,
+      studioId: resolvedStudioId,
+      studioName,
+      contactPerson: (input.contactPerson || '').trim(),
+      mobile: (input.mobile || '').trim(),
+      address: (input.address || '').trim(),
+      workTitle: savedOrder.workTitle,
+      totalOrderAmount: totalAmount,
+      previouslyPaid: 0,
+      amount: paidAmount,
+      remainingBalance: remainingAmount,
+      paymentMode: input.paymentMode || 'Cash',
+      paymentDate: input.paymentDate || input.orderDate,
+      paymentReference: (input.paymentReference || '').trim(),
+      notes: (input.paymentNotes || 'Advance payment at order creation').trim(),
+      createdAt: now
+    });
+
+    try {
+      const payRef = await addDoc(collection(db, 'transferOrderPayments'), paymentPayload);
+      initialPayment = { id: payRef.id, ...paymentPayload } as TransferOrderPayment;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, 'transferOrderPayments');
+    }
+  }
+
+  return {
+    order: savedOrder,
+    createdStudio,
+    initialPayment
+  };
+}
+
+export async function updateTransferOrder(
+  id: string,
+  updates: {
+    studioId?: string;
+    studioName?: string;
+    contactPerson?: string;
+    mobile?: string;
+    address?: string;
+    studioNotes?: string;
+    orderDate?: string;
+    workCategory?: string;
+    customWorkCategory?: string;
+    workTitle?: string;
+    workDescription?: string;
+    quantity?: number;
+    deliveryDate?: string;
+    priority?: TransferOrderPriority;
+    referenceNumber?: string;
+    files?: TransferOrderFileRef[];
+    fileNotes?: string;
+    workChargesTotal?: number;
+    discount?: number;
+    isDraft?: boolean;
+    eventsCount?: number;
+    requirementsCount?: number;
+    totalAmount?: number;
+    internalNotes?: string;
+  }
+): Promise<void> {
+  const orderRef = doc(db, 'transferOrders', id);
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(orderRef);
+      if (!snap.exists()) {
+        throw new Error('Transfer order record not found.');
+      }
+      const existing = snap.data() as Omit<TransferOrder, 'id'>;
+      const nextTotal =
+        updates.totalAmount !== undefined
+          ? Math.max(0, Number(updates.totalAmount) || 0)
+          : existing.totalAmount;
+
+      if (nextTotal < existing.paidAmount) {
+        throw new Error(
+          `Total Amount (₹${nextTotal.toLocaleString('en-IN')}) cannot be less than already paid amount (₹${existing.paidAmount.toLocaleString('en-IN')}).`
+        );
+      }
+
+      const nextRemaining = Math.max(0, Math.round((nextTotal - existing.paidAmount) * 100) / 100);
+      const nextPaymentStatus = computeTransferPaymentStatus(nextTotal, existing.paidAmount);
+
+      const resolvedCategory =
+        updates.workCategory !== undefined
+          ? updates.workCategory === 'Other' && updates.customWorkCategory?.trim()
+            ? updates.customWorkCategory.trim()
+            : updates.workCategory.trim()
+          : existing.workCategory;
+
+      const patch = stripUndefined({
+        studioId: updates.studioId !== undefined ? updates.studioId : existing.studioId,
+        studioName: updates.studioName !== undefined ? updates.studioName.trim() : existing.studioName,
+        contactPerson:
+          updates.contactPerson !== undefined ? updates.contactPerson.trim() : existing.contactPerson,
+        mobile: updates.mobile !== undefined ? updates.mobile.trim() : existing.mobile,
+        address: updates.address !== undefined ? updates.address.trim() : existing.address,
+        studioNotes: updates.studioNotes !== undefined ? updates.studioNotes.trim() : existing.studioNotes,
+        orderDate: updates.orderDate !== undefined ? updates.orderDate : existing.orderDate,
+        workCategory: resolvedCategory,
+        customWorkCategory:
+          updates.customWorkCategory !== undefined
+            ? updates.customWorkCategory.trim()
+            : existing.customWorkCategory,
+        workTitle: updates.workTitle !== undefined ? updates.workTitle.trim() : existing.workTitle,
+        workDescription:
+          updates.workDescription !== undefined
+            ? updates.workDescription.trim()
+            : existing.workDescription,
+        quantity:
+          updates.quantity !== undefined ? Math.max(1, Number(updates.quantity) || 1) : existing.quantity,
+        deliveryDate: updates.deliveryDate !== undefined ? updates.deliveryDate : existing.deliveryDate,
+        priority: updates.priority !== undefined ? updates.priority : existing.priority,
+        referenceNumber:
+          updates.referenceNumber !== undefined
+            ? updates.referenceNumber.trim()
+            : existing.referenceNumber,
+        files:
+          updates.files !== undefined
+            ? sanitizeFilesForStorage(updates.files)
+            : existing.files || [],
+        fileNotes: updates.fileNotes !== undefined ? updates.fileNotes.trim() : existing.fileNotes,
+        workChargesTotal:
+          updates.workChargesTotal !== undefined
+            ? Math.max(0, Number(updates.workChargesTotal) || 0)
+            : existing.workChargesTotal,
+        discount:
+          updates.discount !== undefined ? Math.max(0, Number(updates.discount) || 0) : existing.discount,
+        isDraft: updates.isDraft !== undefined ? Boolean(updates.isDraft) : existing.isDraft,
+        eventsCount:
+          updates.eventsCount !== undefined ? Math.max(0, Number(updates.eventsCount) || 0) : existing.eventsCount,
+        requirementsCount:
+          updates.requirementsCount !== undefined
+            ? Math.max(0, Number(updates.requirementsCount) || 0)
+            : existing.requirementsCount,
+        totalAmount: nextTotal,
+        remainingAmount: nextRemaining,
+        paymentStatus: nextPaymentStatus,
+        internalNotes:
+          updates.internalNotes !== undefined ? updates.internalNotes.trim() : existing.internalNotes,
+        updatedAt: new Date().toISOString()
+      });
+
+      transaction.update(orderRef, patch);
+    });
+  } catch (error: any) {
+    if (error instanceof Error && (error.message.includes('cannot be less') || error.message.includes('not found'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `transferOrders/${id}`);
+  }
+}
+
+export async function updateTransferOrderStatus(params: {
+  orderDocId: string;
+  toStatus: TransferOrderStatus;
+  note?: string;
+}): Promise<void> {
+  const orderRef = doc(db, 'transferOrders', params.orderDocId);
+  const historyRef = doc(collection(db, 'transferOrderStatusHistory'));
+  const now = new Date().toISOString();
+
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(orderRef);
+      if (!snap.exists()) {
+        throw new Error('Transfer order record not found.');
+      }
+      const existing = snap.data() as Omit<TransferOrder, 'id'>;
+      const fromStatus = existing.status;
+
+      transaction.update(orderRef, {
+        status: params.toStatus,
+        updatedAt: now
+      });
+
+      transaction.set(historyRef, {
+        transferOrderDocId: params.orderDocId,
+        transferOrderId: existing.transferOrderId,
+        fromStatus,
+        toStatus: params.toStatus,
+        note: (params.note || '').trim(),
+        changedBy: auth.currentUser?.email || 'Admin',
+        changedAt: now
+      });
+    });
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('not found')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `transferOrders/${params.orderDocId}`);
+  }
+}
+
+export async function recordTransferOrderPayment(input: {
+  transferOrderDocId: string;
+  amount: number;
+  paymentMode: TransferPaymentMode;
+  paymentDate: string;
+  paymentReference?: string;
+  notes?: string;
+}): Promise<TransferOrderPayment> {
+  const amount = Math.round((Number(input.amount) || 0) * 100) / 100;
+  if (!amount || amount <= 0) {
+    throw new Error('Payment amount must be greater than ₹0.');
+  }
+
+  const trimmedRef = (input.paymentReference || '').trim();
+  const existingPayments = await getTransferOrderPayments();
+
+  if (trimmedRef) {
+    const duplicateRef = existingPayments.find(
+      p => p.paymentReference && p.paymentReference.trim().toLowerCase() === trimmedRef.toLowerCase()
+    );
+    if (duplicateRef) {
+      throw new Error(
+        `Duplicate Payment Reference "${trimmedRef}" already recorded under Receipt ${duplicateRef.receiptNo}.`
+      );
+    }
+  }
+
+  const twoMinutesAgo = Date.now() - 2 * 60 * 1000;
+  const rapidDuplicate = existingPayments.find(p => {
+    const createdMs = new Date(p.createdAt).getTime();
+    return (
+      p.transferOrderDocId === input.transferOrderDocId &&
+      p.amount === amount &&
+      p.paymentDate === input.paymentDate &&
+      p.paymentMode === input.paymentMode &&
+      !isNaN(createdMs) &&
+      createdMs >= twoMinutesAgo
+    );
+  });
+
+  if (rapidDuplicate) {
+    throw new Error(
+      `A matching payment of ₹${amount.toLocaleString('en-IN')} (${input.paymentMode}) was just recorded (${rapidDuplicate.receiptNo}).`
+    );
+  }
+
+  const receiptNo = generateNextTransferReceiptNo(existingPayments);
+  const orderRef = doc(db, 'transferOrders', input.transferOrderDocId);
+  const newPaymentRef = doc(collection(db, 'transferOrderPayments'));
+
+  try {
+    const saved = await runTransaction(db, async (transaction) => {
+      const orderSnap = await transaction.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('Transfer order record not found.');
+      }
+
+      const orderData = orderSnap.data() as Omit<TransferOrder, 'id'>;
+      if (orderData.status === 'Cancelled') {
+        throw new Error('Cannot record payment for a cancelled transfer order.');
+      }
+
+      const totalAmount = Math.max(0, Number(orderData.totalAmount) || 0);
+      const previouslyPaid = Math.max(0, Number(orderData.paidAmount) || 0);
+      const remainingBefore = Math.max(0, Math.round((totalAmount - previouslyPaid) * 100) / 100);
+
+      if (amount > remainingBefore + 0.01) {
+        throw new Error(
+          `Payment amount (₹${amount.toLocaleString('en-IN')}) exceeds remaining balance (₹${remainingBefore.toLocaleString('en-IN')}).`
+        );
+      }
+
+      const newPaidAmount = Math.min(totalAmount, Math.round((previouslyPaid + amount) * 100) / 100);
+      const newRemaining = Math.max(0, Math.round((totalAmount - newPaidAmount) * 100) / 100);
+      const newPaymentStatus = computeTransferPaymentStatus(totalAmount, newPaidAmount);
+      const now = new Date().toISOString();
+
+      transaction.update(orderRef, {
+        paidAmount: newPaidAmount,
+        remainingAmount: newRemaining,
+        paymentStatus: newPaymentStatus,
+        updatedAt: now
+      });
+
+      const paymentPayload = stripUndefined({
+        receiptNo,
+        transferOrderDocId: input.transferOrderDocId,
+        transferOrderId: orderData.transferOrderId,
+        studioId: orderData.studioId,
+        studioName: orderData.studioName,
+        contactPerson: orderData.contactPerson || '',
+        mobile: orderData.mobile || '',
+        address: orderData.address || '',
+        workTitle: orderData.workTitle,
+        totalOrderAmount: totalAmount,
+        previouslyPaid,
+        amount,
+        remainingBalance: newRemaining,
+        paymentMode: input.paymentMode,
+        paymentDate: input.paymentDate,
+        paymentReference: trimmedRef,
+        notes: (input.notes || '').trim(),
+        createdAt: now
+      });
+
+      transaction.set(newPaymentRef, paymentPayload);
+      return { id: newPaymentRef.id, ...paymentPayload } as TransferOrderPayment;
+    });
+
+    return saved;
+  } catch (error: any) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('exceeds') ||
+        error.message.includes('not found') ||
+        error.message.includes('cancelled'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `transferOrderPayments`);
+  }
+}
+
+export async function deleteTransferOrder(id: string): Promise<void> {
+  const path = `transferOrders/${id}`;
+  try {
+    const [eventsSnap, reqSnap] = await Promise.all([
+      getDocs(query(collection(db, 'transferOrderEvents'), where('transferOrderDocId', '==', id))),
+      getDocs(query(collection(db, 'transferWorkRequirements'), where('transferOrderDocId', '==', id)))
+    ]);
+    await Promise.all([
+      ...eventsSnap.docs.map(d => deleteDoc(doc(db, 'transferOrderEvents', d.id))),
+      ...reqSnap.docs.map(d => deleteDoc(doc(db, 'transferWorkRequirements', d.id)))
+    ]);
+    await deleteDoc(doc(db, 'transferOrders', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * ============================================================================
+ * Multi-Service Catalog, Events & Work Requirements for Transfer Orders
+ * ============================================================================
+ */
+function slugifyCatalogKey(val: string): string {
+  return val
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 50);
+}
+
+export const DEFAULT_TRANSFER_SERVICE_CATALOG: Array<{
+  id: string;
+  categoryName: string;
+  serviceName: string;
+}> = [
+  // PHOTOGRAPHY
+  ...[
+    'Traditional Photography',
+    'Candid Photography',
+    'Cinematic Photography',
+    'Wedding Photography',
+    'Pre-Wedding Photography',
+    'Engagement Photography',
+    'Ring Ceremony Photography',
+    'Haldi Photography',
+    'Mehndi Photography',
+    'Birthday Photography',
+    'Baby Photography',
+    'Maternity Photography',
+    'Portrait Photography',
+    'Model Photography',
+    'Product Photography',
+    'Outdoor Photography',
+    'Drone Photography',
+    'Other Photography'
+  ].map(serviceName => ({
+    id: `svc_photo_${slugifyCatalogKey(serviceName)}`,
+    categoryName: 'Photography',
+    serviceName
+  })),
+  // VIDEOGRAPHY
+  ...[
+    'Traditional Videography',
+    'Cinematic Videography',
+    'Wedding Cinematography',
+    'Pre-Wedding Videography',
+    'Engagement Videography',
+    'Event Videography',
+    'Drone Videography',
+    'Gimbal Videography',
+    'Live Streaming',
+    'Documentary Video',
+    'Full Event Video',
+    'Wedding Highlight',
+    'Wedding Teaser',
+    'Wedding Trailer',
+    'Short Reels',
+    'Other Videography'
+  ].map(serviceName => ({
+    id: `svc_video_${slugifyCatalogKey(serviceName)}`,
+    categoryName: 'Videography',
+    serviceName
+  })),
+  // CREW & TECHNICAL SERVICES
+  ...[
+    'Photographer',
+    'Candid Photographer',
+    'Videographer',
+    'Cinematographer',
+    'Drone Operator',
+    'Gimbal Operator',
+    'Light Man',
+    'Camera Assistant',
+    'Video Assistant',
+    'Sound Operator',
+    'Live Streaming Operator',
+    'Production Assistant',
+    'Event Coordinator'
+  ].map(serviceName => ({
+    id: `svc_crew_${slugifyCatalogKey(serviceName)}`,
+    categoryName: 'Crew & Technical Services',
+    serviceName
+  })),
+  // EDITING & DESIGNING
+  ...[
+    'Photo Editing',
+    'Photo Retouching',
+    'Color Grading',
+    'Video Editing',
+    'Reels Editing',
+    'Wedding Teaser Editing',
+    'Wedding Trailer Editing',
+    'Wedding Highlight Editing',
+    'Album Designing',
+    'Album Layout Correction'
+  ].map(serviceName => ({
+    id: `svc_edit_${slugifyCatalogKey(serviceName)}`,
+    categoryName: 'Editing & Designing',
+    serviceName
+  })),
+  // PRINTING & PRODUCTS
+  ...[
+    'Photo Printing',
+    'Album Printing',
+    'Photo Frame',
+    'LED Frame',
+    'Wedding Card Printing',
+    'Mug & Sublimation',
+    'T-Shirt Printing',
+    'Other Printing Work'
+  ].map(serviceName => ({
+    id: `svc_print_${slugifyCatalogKey(serviceName)}`,
+    categoryName: 'Printing & Products',
+    serviceName
+  }))
+];
+
+export async function getTransferServiceCatalog(): Promise<TransferServiceItem[]> {
+  const path = 'transferServiceCatalog';
+  try {
+    const colRef = collection(db, path);
+    const probe = await getDocs(query(colRef, limit(1)));
+    if (probe.empty) {
+      const now = new Date().toISOString();
+      await Promise.all(
+        DEFAULT_TRANSFER_SERVICE_CATALOG.map(item =>
+          setDoc(doc(db, path, item.id), {
+            categoryName: item.categoryName,
+            serviceName: item.serviceName,
+            isDefault: true,
+            isActive: true,
+            createdAt: now,
+            updatedAt: now
+          })
+        )
+      );
+    }
+    const snap = await getDocs(colRef);
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as TransferServiceItem));
+    const groupOrder: Record<string, number> = {
+      Photography: 1,
+      Videography: 2,
+      'Crew & Technical Services': 3,
+      'Editing & Designing': 4,
+      'Printing & Products': 5
+    };
+    return list.sort((a, b) => {
+      const gDiff = (groupOrder[a.categoryName] || 99) - (groupOrder[b.categoryName] || 99);
+      if (gDiff !== 0) return gDiff;
+      const catDiff = a.categoryName.localeCompare(b.categoryName);
+      if (catDiff !== 0) return catDiff;
+      return a.serviceName.localeCompare(b.serviceName);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addTransferServiceItem(input: {
+  categoryName: string;
+  serviceName: string;
+}): Promise<TransferServiceItem> {
+  const categoryName = input.categoryName.trim();
+  const serviceName = input.serviceName.trim();
+  if (!categoryName || !serviceName) {
+    throw new Error('Category Name and Service Name are required.');
+  }
+
+  const existing = await getTransferServiceCatalog();
+  const duplicate = existing.find(
+    item =>
+      item.serviceName.trim().toLowerCase() === serviceName.toLowerCase() &&
+      item.categoryName.trim().toLowerCase() === categoryName.toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error(
+      `Service "${duplicate.serviceName}" already exists under "${duplicate.categoryName}".`
+    );
+  }
+  const sameServiceOtherCat = existing.find(
+    item => item.serviceName.trim().toLowerCase() === serviceName.toLowerCase()
+  );
+  if (sameServiceOtherCat) {
+    throw new Error(
+      `An equivalent service "${sameServiceOtherCat.serviceName}" already exists under "${sameServiceOtherCat.categoryName}".`
+    );
+  }
+
+  const now = new Date().toISOString();
+  const payload = {
+    categoryName,
+    serviceName,
+    isDefault: false,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now
+  };
+  try {
+    const docRef = await addDoc(collection(db, 'transferServiceCatalog'), payload);
+    return { id: docRef.id, ...payload };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'transferServiceCatalog');
+  }
+}
+
+export async function updateTransferServiceItem(
+  id: string,
+  updates: {
+    categoryName?: string;
+    serviceName?: string;
+    isActive?: boolean;
+  }
+): Promise<void> {
+  const path = `transferServiceCatalog/${id}`;
+  try {
+    const existingAll = await getTransferServiceCatalog();
+    const target = existingAll.find(item => item.id === id);
+    if (!target) {
+      throw new Error('Service item not found.');
+    }
+
+    const nextCategory =
+      updates.categoryName !== undefined ? updates.categoryName.trim() : target.categoryName;
+    const nextService =
+      updates.serviceName !== undefined ? updates.serviceName.trim() : target.serviceName;
+    if (!nextCategory || !nextService) {
+      throw new Error('Category Name and Service Name cannot be empty.');
+    }
+
+    const dup = existingAll.find(
+      item =>
+        item.id !== id &&
+        item.serviceName.trim().toLowerCase() === nextService.toLowerCase() &&
+        item.categoryName.trim().toLowerCase() === nextCategory.toLowerCase()
+    );
+    if (dup) {
+      throw new Error(`Service "${dup.serviceName}" already exists under "${dup.categoryName}".`);
+    }
+
+    const patch: Record<string, any> = {
+      updatedAt: new Date().toISOString()
+    };
+    if (updates.categoryName !== undefined) patch.categoryName = nextCategory;
+    if (updates.serviceName !== undefined) patch.serviceName = nextService;
+    if (updates.isActive !== undefined) patch.isActive = updates.isActive;
+
+    await updateDoc(doc(db, 'transferServiceCatalog', id), patch);
+  } catch (error: any) {
+    if (error instanceof Error && (error.message.includes('already exists') || error.message.includes('cannot be empty') || error.message.includes('not found'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function getTransferOrderEvents(): Promise<TransferOrderEvent[]> {
+  const path = 'transferOrderEvents';
+  try {
+    const snap = await getDocs(collection(db, path));
+    return snap.docs
+      .map(d => ({ id: d.id, ...d.data() } as TransferOrderEvent))
+      .sort((a, b) => (a.eventDate || '').localeCompare(b.eventDate || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addTransferOrderEvent(input: {
+  id?: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  studioId: string;
+  studioName: string;
+  eventName: string;
+  eventDate: string;
+  reportingTime?: string;
+  endTime?: string;
+  venue?: string;
+  location?: string;
+  instructions?: string;
+  sortOrder?: number;
+}): Promise<TransferOrderEvent> {
+  if (!input.eventName.trim() || !input.eventDate.trim()) {
+    throw new Error('Event Name and Event Date are required.');
+  }
+  const existing = await getTransferOrderEvents();
+  const orderEvents = existing.filter(e => e.transferOrderDocId === input.transferOrderDocId);
+  const eventCode = `EVT-${String(orderEvents.length + 1).padStart(3, '0')}`;
+  const now = new Date().toISOString();
+
+  const payload = stripUndefined({
+    eventCode,
+    transferOrderDocId: input.transferOrderDocId,
+    transferOrderId: input.transferOrderId,
+    studioId: input.studioId,
+    studioName: input.studioName,
+    eventName: input.eventName.trim(),
+    eventDate: input.eventDate.trim(),
+    reportingTime: (input.reportingTime || '').trim() || undefined,
+    endTime: (input.endTime || '').trim() || undefined,
+    venue: (input.venue || '').trim() || undefined,
+    location: (input.location || '').trim() || undefined,
+    instructions: (input.instructions || '').trim() || undefined,
+    sortOrder: input.sortOrder ?? orderEvents.length + 1,
+    createdAt: now,
+    updatedAt: now
+  });
+
+  try {
+    if (input.id && /^[a-zA-Z0-9_-]+$/.test(input.id)) {
+      await setDoc(doc(db, 'transferOrderEvents', input.id), payload);
+      return { id: input.id, ...payload } as TransferOrderEvent;
+    }
+    const docRef = await addDoc(collection(db, 'transferOrderEvents'), payload);
+    return { id: docRef.id, ...payload } as TransferOrderEvent;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'transferOrderEvents');
+  }
+}
+
+export async function updateTransferOrderEvent(
+  id: string,
+  updates: {
+    eventName?: string;
+    eventDate?: string;
+    reportingTime?: string;
+    endTime?: string;
+    venue?: string;
+    location?: string;
+    instructions?: string;
+    sortOrder?: number;
+  }
+): Promise<void> {
+  const path = `transferOrderEvents/${id}`;
+  try {
+    const ref = doc(db, 'transferOrderEvents', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) throw new Error('Event not found.');
+    const existing = snap.data() as Omit<TransferOrderEvent, 'id'>;
+    const now = new Date().toISOString();
+
+    const nextDoc = stripUndefined({
+      eventCode: existing.eventCode,
+      transferOrderDocId: existing.transferOrderDocId,
+      transferOrderId: existing.transferOrderId,
+      studioId: existing.studioId,
+      studioName: existing.studioName,
+      eventName: updates.eventName !== undefined ? updates.eventName.trim() : existing.eventName,
+      eventDate: updates.eventDate !== undefined ? updates.eventDate.trim() : existing.eventDate,
+      reportingTime:
+        updates.reportingTime !== undefined
+          ? updates.reportingTime.trim() || undefined
+          : existing.reportingTime,
+      endTime:
+        updates.endTime !== undefined ? updates.endTime.trim() || undefined : existing.endTime,
+      venue: updates.venue !== undefined ? updates.venue.trim() || undefined : existing.venue,
+      location:
+        updates.location !== undefined ? updates.location.trim() || undefined : existing.location,
+      instructions:
+        updates.instructions !== undefined
+          ? updates.instructions.trim() || undefined
+          : existing.instructions,
+      sortOrder: updates.sortOrder !== undefined ? updates.sortOrder : existing.sortOrder,
+      createdAt: existing.createdAt,
+      updatedAt: now
+    });
+
+    await setDoc(ref, nextDoc);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteTransferOrderEvent(eventId: string): Promise<void> {
+  const path = `transferOrderEvents/${eventId}`;
+  try {
+    await deleteDoc(doc(db, 'transferOrderEvents', eventId));
+    // Unlink any work requirements pointing to this event
+    const reqSnap = await getDocs(
+      query(collection(db, 'transferWorkRequirements'), where('eventId', '==', eventId))
+    );
+    const now = new Date().toISOString();
+    await Promise.all(
+      reqSnap.docs.map(d => {
+        const existing = d.data() as Omit<TransferWorkRequirement, 'id'>;
+        const cleaned = stripUndefined({
+          ...existing,
+          eventId: undefined,
+          eventName: undefined,
+          updatedAt: now
+        });
+        return setDoc(doc(db, 'transferWorkRequirements', d.id), cleaned);
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function getTransferWorkRequirements(): Promise<TransferWorkRequirement[]> {
+  const path = 'transferWorkRequirements';
+  try {
+    const snap = await getDocs(collection(db, path));
+    return snap.docs
+      .map(d => ({ id: d.id, ...d.data() } as TransferWorkRequirement))
+      .sort((a, b) =>
+        (a.eventDate || a.deliveryDeadline || a.createdAt || '').localeCompare(
+          b.eventDate || b.deliveryDeadline || b.createdAt || ''
+        )
+      );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function sanitizeCrewRequirements(items: TransferCrewRoleNeed[] = []): TransferCrewRoleNeed[] {
+  return items
+    .filter(item => item.designation && item.designation.trim() && Number(item.count) > 0)
+    .slice(0, 15)
+    .map(item => ({
+      id: item.id || `role_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      designation: item.designation.trim().slice(0, 120),
+      count: Math.max(1, Math.round(Number(item.count) || 1))
+    }));
+}
+
+export async function addTransferWorkRequirement(input: {
+  id?: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  studioId: string;
+  studioName: string;
+  eventId?: string;
+  eventName?: string;
+  workCategory: string;
+  serviceName: string;
+  workDescription?: string;
+  quantity: number;
+  requiredPeople: number;
+  crewRequirements?: TransferCrewRoleNeed[];
+  eventDate?: string;
+  reportingTime?: string;
+  startTime?: string;
+  endTime?: string;
+  venue?: string;
+  location?: string;
+  deliveryDeadline?: string;
+  specialInstructions?: string;
+  price?: number;
+  notes?: string;
+  status?: TransferWorkStatus;
+}): Promise<TransferWorkRequirement> {
+  if (!input.workCategory.trim() || !input.serviceName.trim()) {
+    throw new Error('Work Category and Service Name are required.');
+  }
+
+  const existing = await getTransferWorkRequirements();
+  const orderReqs = existing.filter(r => r.transferOrderDocId === input.transferOrderDocId);
+  const requirementCode = `WRK-${String(orderReqs.length + 1).padStart(3, '0')}`;
+  const now = new Date().toISOString();
+
+  const sanitizedRoles = sanitizeCrewRequirements(input.crewRequirements || []);
+  const roleCountSum = sanitizedRoles.reduce((sum, r) => sum + r.count, 0);
+  const effectivePeople = Math.max(
+    roleCountSum,
+    Math.max(0, Math.round(Number(input.requiredPeople) || 0))
+  );
+
+  const cleanPrice =
+    input.price !== undefined &&
+    input.price !== null &&
+    String(input.price).trim() !== '' &&
+    !isNaN(Number(input.price)) &&
+    Number(input.price) >= 0
+      ? Math.round(Number(input.price) * 100) / 100
+      : undefined;
+
+  const payload = stripUndefined({
+    requirementCode,
+    transferOrderDocId: input.transferOrderDocId,
+    transferOrderId: input.transferOrderId,
+    studioId: input.studioId,
+    studioName: input.studioName,
+    eventId: (input.eventId || '').trim() || undefined,
+    eventName: (input.eventName || '').trim() || undefined,
+    workCategory: input.workCategory.trim(),
+    serviceName: input.serviceName.trim(),
+    workDescription: (input.workDescription || '').trim() || undefined,
+    quantity: Math.max(1, Math.round(Number(input.quantity) || 1)),
+    requiredPeople: effectivePeople,
+    crewRequirements: sanitizedRoles,
+    eventDate: (input.eventDate || '').trim() || undefined,
+    reportingTime: (input.reportingTime || '').trim() || undefined,
+    startTime: (input.startTime || '').trim() || undefined,
+    endTime: (input.endTime || '').trim() || undefined,
+    venue: (input.venue || '').trim() || undefined,
+    location: (input.location || '').trim() || undefined,
+    deliveryDeadline: (input.deliveryDeadline || '').trim() || undefined,
+    specialInstructions: (input.specialInstructions || '').trim() || undefined,
+    price: cleanPrice,
+    notes: (input.notes || '').trim() || undefined,
+    status: input.status || ('Pending' as TransferWorkStatus),
+    createdAt: now,
+    updatedAt: now
+  });
+
+  try {
+    if (input.id && /^[a-zA-Z0-9_-]+$/.test(input.id)) {
+      await setDoc(doc(db, 'transferWorkRequirements', input.id), payload);
+      return { id: input.id, ...payload } as TransferWorkRequirement;
+    }
+    const docRef = await addDoc(collection(db, 'transferWorkRequirements'), payload);
+    return { id: docRef.id, ...payload } as TransferWorkRequirement;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'transferWorkRequirements');
+  }
+}
+
+export async function updateTransferWorkRequirement(
+  id: string,
+  updates: {
+    eventId?: string | null;
+    eventName?: string | null;
+    workCategory?: string;
+    serviceName?: string;
+    workDescription?: string;
+    quantity?: number;
+    requiredPeople?: number;
+    crewRequirements?: TransferCrewRoleNeed[];
+    eventDate?: string;
+    reportingTime?: string;
+    startTime?: string;
+    endTime?: string;
+    venue?: string;
+    location?: string;
+    deliveryDeadline?: string;
+    specialInstructions?: string;
+    price?: number | null;
+    notes?: string;
+    status?: TransferWorkStatus;
+  }
+): Promise<void> {
+  const path = `transferWorkRequirements/${id}`;
+  try {
+    const ref = doc(db, 'transferWorkRequirements', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error('Work requirement not found.');
+    }
+    const existing = snap.data() as Omit<TransferWorkRequirement, 'id'>;
+    const now = new Date().toISOString();
+
+    const nextRoles =
+      updates.crewRequirements !== undefined
+        ? sanitizeCrewRequirements(updates.crewRequirements)
+        : existing.crewRequirements || [];
+    const roleSum = nextRoles.reduce((sum, r) => sum + r.count, 0);
+    const rawPeople =
+      updates.requiredPeople !== undefined
+        ? Math.max(0, Math.round(Number(updates.requiredPeople) || 0))
+        : existing.requiredPeople;
+    const effectivePeople = Math.max(roleSum, rawPeople);
+
+    let nextPrice = existing.price;
+    if (updates.price === null) {
+      nextPrice = undefined;
+    } else if (updates.price !== undefined && !isNaN(Number(updates.price))) {
+      nextPrice = Math.max(0, Math.round(Number(updates.price) * 100) / 100);
+    }
+
+    const nextDoc = stripUndefined({
+      requirementCode: existing.requirementCode,
+      transferOrderDocId: existing.transferOrderDocId,
+      transferOrderId: existing.transferOrderId,
+      studioId: existing.studioId,
+      studioName: existing.studioName,
+      eventId:
+        updates.eventId === null
+          ? undefined
+          : updates.eventId !== undefined
+          ? updates.eventId.trim() || undefined
+          : existing.eventId,
+      eventName:
+        updates.eventName === null
+          ? undefined
+          : updates.eventName !== undefined
+          ? updates.eventName.trim() || undefined
+          : existing.eventName,
+      workCategory:
+        updates.workCategory !== undefined ? updates.workCategory.trim() : existing.workCategory,
+      serviceName:
+        updates.serviceName !== undefined ? updates.serviceName.trim() : existing.serviceName,
+      workDescription:
+        updates.workDescription !== undefined
+          ? updates.workDescription.trim() || undefined
+          : existing.workDescription,
+      quantity:
+        updates.quantity !== undefined
+          ? Math.max(1, Math.round(Number(updates.quantity) || 1))
+          : existing.quantity,
+      requiredPeople: effectivePeople,
+      crewRequirements: nextRoles,
+      eventDate:
+        updates.eventDate !== undefined ? updates.eventDate.trim() || undefined : existing.eventDate,
+      reportingTime:
+        updates.reportingTime !== undefined
+          ? updates.reportingTime.trim() || undefined
+          : existing.reportingTime,
+      startTime:
+        updates.startTime !== undefined ? updates.startTime.trim() || undefined : existing.startTime,
+      endTime: updates.endTime !== undefined ? updates.endTime.trim() || undefined : existing.endTime,
+      venue: updates.venue !== undefined ? updates.venue.trim() || undefined : existing.venue,
+      location:
+        updates.location !== undefined ? updates.location.trim() || undefined : existing.location,
+      deliveryDeadline:
+        updates.deliveryDeadline !== undefined
+          ? updates.deliveryDeadline.trim() || undefined
+          : existing.deliveryDeadline,
+      specialInstructions:
+        updates.specialInstructions !== undefined
+          ? updates.specialInstructions.trim() || undefined
+          : existing.specialInstructions,
+      price: nextPrice,
+      notes: updates.notes !== undefined ? updates.notes.trim() || undefined : existing.notes,
+      status: updates.status !== undefined ? updates.status : existing.status,
+      createdAt: existing.createdAt,
+      updatedAt: now
+    });
+
+    await setDoc(ref, nextDoc);
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('not found')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateTransferWorkRequirementStatus(
+  id: string,
+  status: TransferWorkStatus
+): Promise<void> {
+  return updateTransferWorkRequirement(id, { status });
+}
+
+export async function deleteTransferWorkRequirement(id: string): Promise<void> {
+  const path = `transferWorkRequirements/${id}`;
+  try {
+    await deleteDoc(doc(db, 'transferWorkRequirements', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncTransferOrderCountsAndTotals(orderDocId: string): Promise<void> {
+  try {
+    const [eventsSnap, reqSnap] = await Promise.all([
+      getDocs(query(collection(db, 'transferOrderEvents'), where('transferOrderDocId', '==', orderDocId))),
+      getDocs(query(collection(db, 'transferWorkRequirements'), where('transferOrderDocId', '==', orderDocId)))
+    ]);
+    const reqs = reqSnap.docs.map(d => d.data() as TransferWorkRequirement);
+    const workChargesTotal = reqs
+      .filter(r => r.status !== 'Cancelled')
+      .reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+
+    await updateDoc(doc(db, 'transferOrders', orderDocId), {
+      eventsCount: eventsSnap.size,
+      requirementsCount: reqs.length,
+      workChargesTotal: Math.round(workChargesTotal * 100) / 100,
+      updatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    console.warn('Could not sync transfer order summary counts:', error);
+  }
+}
+
+/**
+ * ============================================================================
+ * Photography, Videography & Production Crew Management Module
+ * Collections:
+ * - staffDesignations
+ * - staffMembers
+ * - staffUsers
+ * - staffEmailInvites
+ * - admins
+ * - crewAssignments
+ * - staffPayments
+ * ============================================================================
+ */
+
+export const DEFAULT_STAFF_DESIGNATIONS: Array<{
+  id: string;
+  name: string;
+  category: DesignationCategory;
+}> = [
+  // Photography Team
+  { id: 'desig_main_photographer', name: 'Main Photographer', category: 'Photography Team' },
+  { id: 'desig_traditional_photographer', name: 'Traditional Photographer', category: 'Photography Team' },
+  { id: 'desig_candid_photographer', name: 'Candid Photographer', category: 'Photography Team' },
+  { id: 'desig_prewedding_photographer', name: 'Pre-Wedding Photographer', category: 'Photography Team' },
+  { id: 'desig_portrait_photographer', name: 'Portrait Photographer', category: 'Photography Team' },
+  // Videography Team
+  { id: 'desig_main_videographer', name: 'Main Videographer', category: 'Videography Team' },
+  { id: 'desig_traditional_videographer', name: 'Traditional Videographer', category: 'Videography Team' },
+  { id: 'desig_cinematographer', name: 'Cinematographer', category: 'Videography Team' },
+  { id: 'desig_drone_operator', name: 'Drone Operator', category: 'Videography Team' },
+  { id: 'desig_gimbal_operator', name: 'Gimbal Operator', category: 'Videography Team' },
+  // Technical Crew
+  { id: 'desig_light_man', name: 'Light Man', category: 'Technical Crew' },
+  { id: 'desig_camera_assistant', name: 'Camera Assistant', category: 'Technical Crew' },
+  { id: 'desig_video_assistant', name: 'Video Assistant', category: 'Technical Crew' },
+  { id: 'desig_sound_operator', name: 'Sound Operator', category: 'Technical Crew' },
+  { id: 'desig_production_assistant', name: 'Production Assistant', category: 'Technical Crew' },
+  { id: 'desig_equipment_assistant', name: 'Equipment Assistant', category: 'Technical Crew' },
+  // Editing & Designing Team
+  { id: 'desig_photo_editor', name: 'Photo Editor', category: 'Editing & Designing Team' },
+  { id: 'desig_video_editor', name: 'Video Editor', category: 'Editing & Designing Team' },
+  { id: 'desig_album_designer', name: 'Album Designer', category: 'Editing & Designing Team' },
+  { id: 'desig_graphic_designer', name: 'Graphic Designer', category: 'Editing & Designing Team' },
+  { id: 'desig_printing_operator', name: 'Printing Operator', category: 'Editing & Designing Team' },
+  { id: 'desig_album_printing_operator', name: 'Album Printing Operator', category: 'Editing & Designing Team' },
+  // Other
+  { id: 'desig_event_coordinator', name: 'Event Coordinator', category: 'Other' },
+  { id: 'desig_delivery_staff', name: 'Delivery Staff', category: 'Other' },
+  { id: 'desig_other', name: 'Other', category: 'Other' }
+];
+
+export type SessionRoleResult =
+  | { role: 'admin' }
+  | { role: 'staff'; staffLink: StaffUserLink }
+  | { role: 'unauthorized'; reason: string };
+
+export async function resolveUserSessionRole(user: {
+  uid: string;
+  email: string | null;
+  emailVerified: boolean;
+}): Promise<SessionRoleResult> {
+  // 1. Check explicit Staff User link first
+  try {
+    const staffUserSnap = await getDoc(doc(db, 'staffUsers', user.uid));
+    if (staffUserSnap.exists()) {
+      const link = staffUserSnap.data() as StaffUserLink;
+      if (!link.isActive) {
+        return {
+          role: 'unauthorized',
+          reason: 'Your staff crew account is currently deactivated. Contact Studio Admin.'
+        };
+      }
+      return { role: 'staff', staffLink: link };
+    }
+  } catch (err) {
+    console.warn('Staff link check skipped or denied:', err);
+  }
+
+  // 2. Check Admin bootstrap emails or explicit /admins/{uid}
+  const normalizedEmail = (user.email || '').trim().toLowerCase();
+  if (
+    (normalizedEmail === 'arvindeducation28@gmail.com' && user.emailVerified) ||
+    normalizedEmail === 'admin@shivstudio.com'
+  ) {
+    return { role: 'admin' };
+  }
+
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+    if (adminSnap.exists()) {
+      return { role: 'admin' };
+    }
+  } catch (err) {
+    console.warn('Admin doc check failed:', err);
+  }
+
+  // 3. Check verified Staff Email Invite (e.g. Staff signing in with Google)
+  if (normalizedEmail && user.emailVerified) {
+    try {
+      const inviteSnap = await getDoc(doc(db, 'staffEmailInvites', normalizedEmail));
+      if (inviteSnap.exists()) {
+        const invite = inviteSnap.data() as {
+          staffId: string;
+          email: string;
+          staffName: string;
+          isActive: boolean;
+          canViewOwnPayments: boolean;
+        };
+        if (!invite.isActive) {
+          return {
+            role: 'unauthorized',
+            reason: 'Your staff crew invitation is inactive. Contact Studio Admin.'
+          };
+        }
+        const now = new Date().toISOString();
+        const linkPayload: StaffUserLink = {
+          uid: user.uid,
+          staffId: invite.staffId,
+          email: normalizedEmail,
+          staffName: invite.staffName,
+          isActive: true,
+          canViewOwnPayments: Boolean(invite.canViewOwnPayments),
+          createdAt: now,
+          updatedAt: now
+        };
+        await setDoc(doc(db, 'staffUsers', user.uid), linkPayload);
+        await updateDoc(doc(db, 'staffMembers', invite.staffId), {
+          authUid: user.uid,
+          updatedAt: now
+        });
+        return { role: 'staff', staffLink: linkPayload };
+      }
+    } catch (err) {
+      console.warn('Staff invite check failed:', err);
+    }
+  }
+
+  return {
+    role: 'unauthorized',
+    reason:
+      'This account is not authorized as an Admin or active Staff Member. Sign in with the studio Admin account or ask Admin to enable your Staff Login email.'
+  };
+}
+
+/**
+ * Staff Designations
+ */
+export async function getStaffDesignations(): Promise<StaffDesignation[]> {
+  const path = 'staffDesignations';
+  try {
+    const colRef = collection(db, path);
+    const initialSnap = await getDocs(query(colRef, limit(1)));
+    if (initialSnap.empty) {
+      const now = new Date().toISOString();
+      await Promise.all(
+        DEFAULT_STAFF_DESIGNATIONS.map(item =>
+          setDoc(doc(db, path, item.id), {
+            name: item.name,
+            category: item.category,
+            isDefault: true,
+            isActive: true,
+            createdAt: now,
+            updatedAt: now
+          })
+        )
+      );
+    }
+    const snap = await getDocs(colRef);
+    const items = snap.docs.map(d => ({ id: d.id, ...d.data() } as StaffDesignation));
+    const categoryOrder: Record<DesignationCategory, number> = {
+      'Photography Team': 1,
+      'Videography Team': 2,
+      'Technical Crew': 3,
+      'Editing & Designing Team': 4,
+      Other: 5
+    };
+    return items.sort((a, b) => {
+      const catDiff = (categoryOrder[a.category] || 99) - (categoryOrder[b.category] || 99);
+      if (catDiff !== 0) return catDiff;
+      return a.name.localeCompare(b.name);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addStaffDesignation(input: {
+  name: string;
+  category: DesignationCategory;
+}): Promise<StaffDesignation> {
+  const name = input.name.trim();
+  if (!name) {
+    throw new Error('Designation name is required.');
+  }
+  const existing = await getStaffDesignations();
+  const duplicate = existing.find(d => d.name.toLowerCase() === name.toLowerCase());
+  if (duplicate) {
+    throw new Error(`Designation "${duplicate.name}" already exists.`);
+  }
+  const now = new Date().toISOString();
+  const payload = {
+    name,
+    category: input.category,
+    isDefault: false,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now
+  };
+  try {
+    const docRef = await addDoc(collection(db, 'staffDesignations'), payload);
+    return { id: docRef.id, ...payload };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'staffDesignations');
+  }
+}
+
+export async function updateStaffDesignation(
+  id: string,
+  updates: { name?: string; category?: DesignationCategory; isActive?: boolean },
+  previousName?: string
+): Promise<void> {
+  const path = `staffDesignations/${id}`;
+  try {
+    const cleanName = updates.name !== undefined ? updates.name.trim() : undefined;
+    if (updates.name !== undefined && !cleanName) {
+      throw new Error('Designation name cannot be empty.');
+    }
+    const patch: Record<string, any> = {
+      updatedAt: new Date().toISOString()
+    };
+    if (cleanName !== undefined) patch.name = cleanName;
+    if (updates.category !== undefined) patch.category = updates.category;
+    if (updates.isActive !== undefined) patch.isActive = updates.isActive;
+
+    await updateDoc(doc(db, 'staffDesignations', id), patch);
+
+    // Sync renamed designation onto existing staff profiles if name changed
+    if (cleanName && previousName && cleanName !== previousName) {
+      const staffSnap = await getDocs(collection(db, 'staffMembers'));
+      const now = new Date().toISOString();
+      const syncPromises: Promise<void>[] = [];
+      staffSnap.docs.forEach(sDoc => {
+        const sData = sDoc.data() as Omit<StaffMember, 'id'>;
+        const primaryChanged = sData.primaryDesignation === previousName;
+        const skills = sData.additionalSkills || [];
+        const skillChanged = skills.includes(previousName);
+        if (primaryChanged || skillChanged) {
+          syncPromises.push(
+            updateDoc(doc(db, 'staffMembers', sDoc.id), {
+              primaryDesignation: primaryChanged ? cleanName : sData.primaryDesignation,
+              additionalSkills: skillChanged
+                ? skills.map(sk => (sk === previousName ? cleanName : sk))
+                : skills,
+              updatedAt: now
+            })
+          );
+        }
+      });
+      await Promise.all(syncPromises);
+    }
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('cannot be empty')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Staff Members (Team & Crew Profiles)
+ */
+export async function getStaffMembers(): Promise<StaffMember[]> {
+  const path = 'staffMembers';
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('createdAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as StaffMember));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function getMyStaffProfile(authUid: string): Promise<StaffMember | null> {
+  const path = 'staffMembers';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), where('authUid', '==', authUid), limit(1))
+    );
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    return { id: d.id, ...d.data() } as StaffMember;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function generateNextStaffCode(existingStaff: StaffMember[]): string {
+  let nextNum = 1;
+  if (existingStaff.length > 0) {
+    const nums = existingStaff
+      .map(s => parseInt((s.staffCode || '').replace('STF-', ''), 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  return `STF-${String(nextNum).padStart(3, '0')}`;
+}
+
+export async function addStaffMember(input: {
+  fullName: string;
+  mobile: string;
+  photoDataUrl?: string;
+  primaryDesignation: string;
+  additionalSkills: string[];
+  status: StaffStatus;
+  joiningDate: string;
+  paymentType: StaffPaymentType;
+  paymentRate?: number;
+  notes?: string;
+  adminRemarks?: string;
+  loginEmail?: string;
+  canViewOwnPayments?: boolean;
+}): Promise<StaffMember> {
+  const fullName = input.fullName.trim();
+  const mobile = input.mobile.trim();
+  if (!fullName || !mobile) {
+    throw new Error('Full Name and Mobile Number are required.');
+  }
+  if (!input.primaryDesignation.trim()) {
+    throw new Error('Primary Designation is required.');
+  }
+
+  const existing = await getStaffMembers();
+  const staffCode = generateNextStaffCode(existing);
+  const now = new Date().toISOString();
+  const cleanEmail = (input.loginEmail || '').trim().toLowerCase();
+
+  const cleanRate =
+    input.paymentRate !== undefined &&
+    input.paymentRate !== null &&
+    String(input.paymentRate).trim() !== '' &&
+    !isNaN(Number(input.paymentRate)) &&
+    Number(input.paymentRate) >= 0
+      ? Number(input.paymentRate)
+      : undefined;
+
+  const payload = stripUndefined({
+    staffCode,
+    fullName,
+    mobile,
+    photoDataUrl:
+      input.photoDataUrl && input.photoDataUrl.length <= 180000 ? input.photoDataUrl : undefined,
+    primaryDesignation: input.primaryDesignation.trim(),
+    additionalSkills: Array.from(
+      new Set((input.additionalSkills || []).map(s => s.trim()).filter(Boolean))
+    ).slice(0, 30),
+    status: input.status || 'Active',
+    joiningDate: input.joiningDate || now.split('T')[0],
+    paymentType: input.paymentType || 'Per Event',
+    paymentRate: cleanRate,
+    notes: (input.notes || '').trim(),
+    adminRemarks: (input.adminRemarks || '').trim(),
+    loginEmail: cleanEmail || undefined,
+    canViewOwnPayments: Boolean(input.canViewOwnPayments),
+    createdAt: now,
+    updatedAt: now
+  });
+
+  try {
+    const docRef = await addDoc(collection(db, 'staffMembers'), payload);
+    const savedStaff = { id: docRef.id, ...payload } as StaffMember;
+
+    if (cleanEmail) {
+      await setDoc(doc(db, 'staffEmailInvites', cleanEmail), {
+        staffId: savedStaff.id,
+        email: cleanEmail,
+        staffName: savedStaff.fullName,
+        isActive: savedStaff.status === 'Active',
+        canViewOwnPayments: Boolean(savedStaff.canViewOwnPayments),
+        updatedAt: now
+      });
+    }
+
+    return savedStaff;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'staffMembers');
+  }
+}
+
+export async function updateStaffMember(
+  id: string,
+  updates: {
+    fullName?: string;
+    mobile?: string;
+    photoDataUrl?: string;
+    primaryDesignation?: string;
+    additionalSkills?: string[];
+    status?: StaffStatus;
+    joiningDate?: string;
+    paymentType?: StaffPaymentType;
+    paymentRate?: number | null;
+    notes?: string;
+    adminRemarks?: string;
+    loginEmail?: string;
+    canViewOwnPayments?: boolean;
+  }
+): Promise<void> {
+  const path = `staffMembers/${id}`;
+  try {
+    const docRef = doc(db, 'staffMembers', id);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) {
+      throw new Error('Staff member record not found.');
+    }
+    const existing = { id: snap.id, ...snap.data() } as StaffMember;
+    const now = new Date().toISOString();
+
+    const nextEmail =
+      updates.loginEmail !== undefined
+        ? updates.loginEmail.trim().toLowerCase()
+        : (existing.loginEmail || '').trim().toLowerCase();
+
+    const nextStatus = updates.status ?? existing.status;
+    const nextCanView =
+      updates.canViewOwnPayments !== undefined
+        ? updates.canViewOwnPayments
+        : Boolean(existing.canViewOwnPayments);
+    const nextName =
+      updates.fullName !== undefined ? updates.fullName.trim() : existing.fullName;
+
+    let nextRate = existing.paymentRate;
+    if (updates.paymentRate === null) {
+      nextRate = undefined;
+    } else if (updates.paymentRate !== undefined && !isNaN(Number(updates.paymentRate))) {
+      nextRate = Math.max(0, Number(updates.paymentRate));
+    }
+
+    const cleanDoc = stripUndefined({
+      staffCode: existing.staffCode,
+      fullName: nextName,
+      mobile: updates.mobile !== undefined ? updates.mobile.trim() : existing.mobile,
+      photoDataUrl:
+        updates.photoDataUrl !== undefined
+          ? updates.photoDataUrl && updates.photoDataUrl.length <= 180000
+            ? updates.photoDataUrl
+            : undefined
+          : existing.photoDataUrl,
+      primaryDesignation:
+        updates.primaryDesignation !== undefined
+          ? updates.primaryDesignation.trim()
+          : existing.primaryDesignation,
+      additionalSkills:
+        updates.additionalSkills !== undefined
+          ? Array.from(new Set(updates.additionalSkills.map(s => s.trim()).filter(Boolean))).slice(0, 30)
+          : existing.additionalSkills || [],
+      status: nextStatus,
+      joiningDate: updates.joiningDate !== undefined ? updates.joiningDate : existing.joiningDate,
+      paymentType: updates.paymentType !== undefined ? updates.paymentType : existing.paymentType,
+      paymentRate: nextRate,
+      notes: updates.notes !== undefined ? updates.notes.trim() : existing.notes,
+      adminRemarks:
+        updates.adminRemarks !== undefined ? updates.adminRemarks.trim() : existing.adminRemarks,
+      loginEmail: nextEmail || undefined,
+      authUid: existing.authUid,
+      canViewOwnPayments: nextCanView,
+      createdAt: existing.createdAt,
+      updatedAt: now
+    });
+
+    await setDoc(docRef, cleanDoc);
+
+    // Sync RBAC invite & active staffUser link
+    const oldEmail = (existing.loginEmail || '').trim().toLowerCase();
+    if (oldEmail && oldEmail !== nextEmail) {
+      await deleteDoc(doc(db, 'staffEmailInvites', oldEmail)).catch(() => {});
+    }
+    if (nextEmail) {
+      await setDoc(doc(db, 'staffEmailInvites', nextEmail), {
+        staffId: id,
+        email: nextEmail,
+        staffName: nextName,
+        isActive: nextStatus === 'Active',
+        canViewOwnPayments: nextCanView,
+        updatedAt: now
+      });
+    }
+    if (existing.authUid) {
+      await updateDoc(doc(db, 'staffUsers', existing.authUid), {
+        staffName: nextName,
+        email: nextEmail || existing.loginEmail || '',
+        isActive: nextStatus === 'Active',
+        canViewOwnPayments: nextCanView,
+        updatedAt: now
+      }).catch(() => {});
+    }
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('not found')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function provisionStaffLoginAccount(input: {
+  staff: StaffMember;
+  email: string;
+  password?: string;
+  canViewOwnPayments: boolean;
+}): Promise<{ mode: 'password_created' | 'invite_linked'; uid?: string }> {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!cleanEmail) {
+    throw new Error('Staff login email is required.');
+  }
+  const now = new Date().toISOString();
+
+  await setDoc(doc(db, 'staffEmailInvites', cleanEmail), {
+    staffId: input.staff.id,
+    email: cleanEmail,
+    staffName: input.staff.fullName,
+    isActive: input.staff.status === 'Active',
+    canViewOwnPayments: input.canViewOwnPayments,
+    updatedAt: now
+  });
+
+  if (input.password && input.password.trim().length >= 6) {
+    const secondaryAuth = getSecondaryAuth();
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      cleanEmail,
+      input.password.trim()
+    );
+    const staffUid = cred.user.uid;
+    await signOutAuth(secondaryAuth);
+
+    await setDoc(doc(db, 'staffUsers', staffUid), {
+      uid: staffUid,
+      staffId: input.staff.id,
+      email: cleanEmail,
+      staffName: input.staff.fullName,
+      isActive: input.staff.status === 'Active',
+      canViewOwnPayments: input.canViewOwnPayments,
+      createdAt: now,
+      updatedAt: now
+    });
+
+    await updateDoc(doc(db, 'staffMembers', input.staff.id), {
+      loginEmail: cleanEmail,
+      authUid: staffUid,
+      canViewOwnPayments: input.canViewOwnPayments,
+      updatedAt: now
+    });
+
+    return { mode: 'password_created', uid: staffUid };
+  }
+
+  await updateDoc(doc(db, 'staffMembers', input.staff.id), {
+    loginEmail: cleanEmail,
+    canViewOwnPayments: input.canViewOwnPayments,
+    updatedAt: now
+  });
+
+  return { mode: 'invite_linked' };
+}
+
+export async function deleteStaffMember(staff: StaffMember): Promise<void> {
+  const path = `staffMembers/${staff.id}`;
+  try {
+    await deleteDoc(doc(db, 'staffMembers', staff.id));
+    if (staff.loginEmail) {
+      await deleteDoc(doc(db, 'staffEmailInvites', staff.loginEmail.toLowerCase())).catch(() => {});
+    }
+    if (staff.authUid) {
+      await deleteDoc(doc(db, 'staffUsers', staff.authUid)).catch(() => {});
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Crew Assignments & Conflict Detection
+ */
+export async function getCrewAssignments(): Promise<CrewAssignment[]> {
+  const path = 'crewAssignments';
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('createdAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as CrewAssignment));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function getMyCrewAssignments(staffId: string): Promise<CrewAssignment[]> {
+  const path = 'crewAssignments';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), where('staffId', '==', staffId))
+    );
+    return snap.docs
+      .map(d => ({ id: d.id, ...d.data() } as CrewAssignment))
+      .sort((a, b) => (b.workDate || b.assignedDate || '').localeCompare(a.workDate || a.assignedDate || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function parseTimeToMinutes(timeStr?: string): number | null {
+  if (!timeStr) return null;
+  const clean = timeStr.trim().toUpperCase();
+  const match = clean.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const mins = parseInt(match[2], 10);
+  const period = match[3];
+  if (isNaN(hours) || isNaN(mins) || mins < 0 || mins > 59) return null;
+  if (period === 'PM' && hours < 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+  if (!period && (hours < 0 || hours > 23)) return null;
+  return hours * 60 + mins;
+}
+
+function timesOverlap(
+  aStart?: string,
+  aEnd?: string,
+  bStart?: string,
+  bEnd?: string
+): boolean | null {
+  const s1 = parseTimeToMinutes(aStart);
+  const e1 = parseTimeToMinutes(aEnd);
+  const s2 = parseTimeToMinutes(bStart);
+  const e2 = parseTimeToMinutes(bEnd);
+  if (s1 === null || e1 === null || s2 === null || e2 === null) return null;
+  const end1 = e1 <= s1 ? e1 + 24 * 60 : e1;
+  const end2 = e2 <= s2 ? e2 + 24 * 60 : e2;
+  return s1 < end2 && s2 < end1;
+}
+
+export function findCrewScheduleConflicts(
+  allAssignments: CrewAssignment[],
+  candidate: {
+    staffId: string;
+    transferOrderDocId?: string;
+    workRequirementId?: string;
+    workDate?: string;
+    deadline?: string;
+    shift?: string;
+    startTime?: string;
+    endTime?: string;
+    excludeAssignmentId?: string;
+  }
+): {
+  differentOrderConflicts: CrewAssignment[];
+  sameOrderOtherRoles: CrewAssignment[];
+} {
+  if (!candidate.staffId) {
+    return { differentOrderConflicts: [], sameOrderOtherRoles: [] };
+  }
+
+  const targetDate = (candidate.workDate || '').trim();
+  const targetDeadline = (candidate.deadline || '').trim();
+  const targetShift = (candidate.shift || '').trim().toLowerCase();
+
+  const activeForStaff = allAssignments.filter(a => {
+    if (candidate.excludeAssignmentId && a.id === candidate.excludeAssignmentId) return false;
+    if (a.staffId !== candidate.staffId) return false;
+    if (a.status === 'Cancelled' || a.status === 'Completed') return false;
+    return true;
+  });
+
+  const differentOrderConflicts: CrewAssignment[] = [];
+  const sameOrderOtherRoles: CrewAssignment[] = [];
+
+  activeForStaff.forEach(existing => {
+    const isSameOrder =
+      Boolean(candidate.transferOrderDocId) &&
+      existing.transferOrderDocId === candidate.transferOrderDocId;
+
+    const existingDate = (existing.workDate || '').trim();
+    const existingDeadline = (existing.deadline || '').trim();
+
+    const dateOverlap =
+      (targetDate && existingDate && targetDate === existingDate) ||
+      (targetDate && !existingDate && existingDeadline && targetDate === existingDeadline) ||
+      (!targetDate && targetDeadline && existingDate && targetDeadline === existingDate) ||
+      (!targetDate && !existingDate && targetDeadline && existingDeadline && targetDeadline === existingDeadline);
+
+    if (isSameOrder) {
+      sameOrderOtherRoles.push(existing);
+      // Flag same-order time clash across DIFFERENT work requirements on the same date if times overlap
+      const isDifferentReq =
+        Boolean(candidate.workRequirementId) &&
+        Boolean(existing.workRequirementId) &&
+        candidate.workRequirementId !== existing.workRequirementId;
+      if (isDifferentReq && dateOverlap) {
+        const timeCheck = timesOverlap(
+          candidate.startTime,
+          candidate.endTime,
+          existing.startTime,
+          existing.endTime
+        );
+        if (timeCheck === true) {
+          differentOrderConflicts.push(existing);
+        }
+      }
+      return;
+    }
+
+    if (dateOverlap) {
+      const existingShift = (existing.shift || '').trim().toLowerCase();
+      const distinctShifts =
+        targetShift &&
+        existingShift &&
+        targetShift !== 'full day' &&
+        existingShift !== 'full day' &&
+        targetShift !== existingShift;
+
+      const timeCheck = timesOverlap(
+        candidate.startTime,
+        candidate.endTime,
+        existing.startTime,
+        existing.endTime
+      );
+
+      if (timeCheck === false || distinctShifts) {
+        return;
+      }
+      differentOrderConflicts.push(existing);
+    }
+  });
+
+  return { differentOrderConflicts, sameOrderOtherRoles };
+}
+
+function generateNextAssignmentCode(existingAssignments: CrewAssignment[]): string {
+  const currentYear = new Date().getFullYear();
+  const prefix = `CRW-${currentYear}-`;
+  const yearItems = existingAssignments.filter(
+    a => a.assignmentCode && a.assignmentCode.startsWith(prefix)
+  );
+  let nextNum = 1;
+  if (yearItems.length > 0) {
+    const nums = yearItems
+      .map(a => parseInt(a.assignmentCode.split('-').pop() || '', 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  return `${prefix}${String(nextNum).padStart(3, '0')}`;
+}
+
+export async function addCrewAssignment(input: {
+  transferOrderDocId: string;
+  transferOrderId: string;
+  workRequirementId?: string;
+  eventId?: string;
+  eventName?: string;
+  studioName: string;
+  orderWorkTitle: string;
+  staff: StaffMember;
+  designation: string;
+  workType: string;
+  specificTask: string;
+  assignedDate: string;
+  workDate?: string;
+  shift?: string;
+  reportingTime?: string;
+  startTime?: string;
+  endTime?: string;
+  workLocation?: string;
+  deadline?: string;
+  specialInstructions?: string;
+  status?: CrewAssignmentStatus;
+  chargeType?: CrewChargeType;
+  agreedCharge?: number;
+}): Promise<CrewAssignment> {
+  if (!input.staff?.id) {
+    throw new Error('Staff Member is required.');
+  }
+  if (!input.designation.trim() || !input.specificTask.trim()) {
+    throw new Error('Designation and Specific Task are required.');
+  }
+
+  const existing = await getCrewAssignments();
+  const assignmentCode = generateNextAssignmentCode(existing);
+  const now = new Date().toISOString();
+
+  const agreed =
+    input.agreedCharge !== undefined && !isNaN(Number(input.agreedCharge)) && Number(input.agreedCharge) > 0
+      ? Math.round(Number(input.agreedCharge) * 100) / 100
+      : undefined;
+
+  const payload = stripUndefined({
+    assignmentCode,
+    transferOrderDocId: input.transferOrderDocId,
+    transferOrderId: input.transferOrderId,
+    workRequirementId: (input.workRequirementId || '').trim() || undefined,
+    eventId: (input.eventId || '').trim() || undefined,
+    eventName: (input.eventName || '').trim() || undefined,
+    studioName: input.studioName,
+    orderWorkTitle: input.orderWorkTitle,
+    staffId: input.staff.id,
+    staffCode: input.staff.staffCode,
+    staffName: input.staff.fullName,
+    staffMobile: input.staff.mobile,
+    designation: input.designation.trim(),
+    workType: (input.workType || 'General Production').trim(),
+    specificTask: input.specificTask.trim(),
+    assignedDate: input.assignedDate || now.split('T')[0],
+    workDate: (input.workDate || '').trim() || undefined,
+    shift: (input.shift || '').trim() || undefined,
+    reportingTime: (input.reportingTime || '').trim() || undefined,
+    startTime: (input.startTime || '').trim() || undefined,
+    endTime: (input.endTime || '').trim() || undefined,
+    workLocation: (input.workLocation || '').trim() || undefined,
+    deadline: (input.deadline || '').trim() || undefined,
+    specialInstructions: (input.specialInstructions || '').trim() || undefined,
+    status: input.status || ('Assigned' as CrewAssignmentStatus),
+    chargeType: agreed !== undefined ? input.chargeType || 'Per Event' : input.chargeType,
+    agreedCharge: agreed,
+    paidCharge: agreed !== undefined ? 0 : undefined,
+    remainingCharge: agreed !== undefined ? agreed : undefined,
+    createdAt: now,
+    updatedAt: now
+  });
+
+  try {
+    const docRef = await addDoc(collection(db, 'crewAssignments'), payload);
+    return { id: docRef.id, ...payload } as CrewAssignment;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'crewAssignments');
+  }
+}
+
+export async function updateCrewAssignment(
+  id: string,
+  updates: {
+    staff?: StaffMember;
+    workRequirementId?: string | null;
+    eventId?: string | null;
+    eventName?: string | null;
+    designation?: string;
+    workType?: string;
+    specificTask?: string;
+    assignedDate?: string;
+    workDate?: string;
+    shift?: string;
+    reportingTime?: string;
+    startTime?: string;
+    endTime?: string;
+    workLocation?: string;
+    deadline?: string;
+    specialInstructions?: string;
+    status?: CrewAssignmentStatus;
+    staffRemarks?: string;
+    chargeType?: CrewChargeType;
+    agreedCharge?: number | null;
+  }
+): Promise<void> {
+  const path = `crewAssignments/${id}`;
+  try {
+    await runTransaction(db, async transaction => {
+      const ref = doc(db, 'crewAssignments', id);
+      const snap = await transaction.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Crew assignment not found.');
+      }
+      const existing = { id: snap.id, ...snap.data() } as CrewAssignment;
+      const now = new Date().toISOString();
+
+      const paidCharge = existing.paidCharge ?? 0;
+      let nextAgreed = existing.agreedCharge;
+      if (updates.agreedCharge === null) {
+        nextAgreed = paidCharge > 0 ? paidCharge : undefined;
+      } else if (updates.agreedCharge !== undefined && !isNaN(Number(updates.agreedCharge))) {
+        nextAgreed = Math.max(paidCharge, Math.round(Number(updates.agreedCharge) * 100) / 100);
+      }
+
+      const nextRemaining =
+        nextAgreed !== undefined
+          ? Math.max(0, Math.round((nextAgreed - paidCharge) * 100) / 100)
+          : existing.remainingCharge;
+
+      const nextDoc = stripUndefined({
+        assignmentCode: existing.assignmentCode,
+        transferOrderDocId: existing.transferOrderDocId,
+        transferOrderId: existing.transferOrderId,
+        workRequirementId:
+          updates.workRequirementId === null
+            ? undefined
+            : updates.workRequirementId !== undefined
+            ? updates.workRequirementId.trim() || undefined
+            : existing.workRequirementId,
+        eventId:
+          updates.eventId === null
+            ? undefined
+            : updates.eventId !== undefined
+            ? updates.eventId.trim() || undefined
+            : existing.eventId,
+        eventName:
+          updates.eventName === null
+            ? undefined
+            : updates.eventName !== undefined
+            ? updates.eventName.trim() || undefined
+            : existing.eventName,
+        studioName: existing.studioName,
+        orderWorkTitle: existing.orderWorkTitle,
+        staffId: updates.staff ? updates.staff.id : existing.staffId,
+        staffCode: updates.staff ? updates.staff.staffCode : existing.staffCode,
+        staffName: updates.staff ? updates.staff.fullName : existing.staffName,
+        staffMobile: updates.staff ? updates.staff.mobile : existing.staffMobile,
+        designation:
+          updates.designation !== undefined ? updates.designation.trim() : existing.designation,
+        workType: updates.workType !== undefined ? updates.workType.trim() : existing.workType,
+        specificTask:
+          updates.specificTask !== undefined ? updates.specificTask.trim() : existing.specificTask,
+        assignedDate:
+          updates.assignedDate !== undefined ? updates.assignedDate : existing.assignedDate,
+        workDate:
+          updates.workDate !== undefined ? updates.workDate.trim() || undefined : existing.workDate,
+        shift: updates.shift !== undefined ? updates.shift.trim() || undefined : existing.shift,
+        reportingTime:
+          updates.reportingTime !== undefined
+            ? updates.reportingTime.trim() || undefined
+            : existing.reportingTime,
+        startTime:
+          updates.startTime !== undefined ? updates.startTime.trim() || undefined : existing.startTime,
+        endTime:
+          updates.endTime !== undefined ? updates.endTime.trim() || undefined : existing.endTime,
+        workLocation:
+          updates.workLocation !== undefined
+            ? updates.workLocation.trim() || undefined
+            : existing.workLocation,
+        deadline:
+          updates.deadline !== undefined ? updates.deadline.trim() || undefined : existing.deadline,
+        specialInstructions:
+          updates.specialInstructions !== undefined
+            ? updates.specialInstructions.trim() || undefined
+            : existing.specialInstructions,
+        status: updates.status !== undefined ? updates.status : existing.status,
+        staffRemarks:
+          updates.staffRemarks !== undefined
+            ? updates.staffRemarks.trim() || undefined
+            : existing.staffRemarks,
+        chargeType: updates.chargeType !== undefined ? updates.chargeType : existing.chargeType,
+        agreedCharge: nextAgreed,
+        paidCharge: nextAgreed !== undefined ? paidCharge : existing.paidCharge,
+        remainingCharge: nextRemaining,
+        createdAt: existing.createdAt,
+        updatedAt: now
+      });
+
+      transaction.set(ref, nextDoc);
+    });
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('not found')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateCrewAssignmentStatus(params: {
+  assignmentId: string;
+  status: CrewAssignmentStatus;
+  staffRemarks?: string;
+}): Promise<void> {
+  const path = `crewAssignments/${params.assignmentId}`;
+  try {
+    const patch: Record<string, any> = {
+      status: params.status,
+      updatedAt: new Date().toISOString()
+    };
+    if (params.staffRemarks !== undefined) {
+      patch.staffRemarks = params.staffRemarks.trim();
+    }
+    await updateDoc(doc(db, 'crewAssignments', params.assignmentId), patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCrewAssignment(id: string): Promise<void> {
+  const path = `crewAssignments/${id}`;
+  try {
+    await deleteDoc(doc(db, 'crewAssignments', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Staff Payments & Optional Expense Tracker Sync
+ */
+export async function getStaffPayments(): Promise<StaffPayment[]> {
+  const path = 'staffPayments';
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('createdAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as StaffPayment));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function getMyStaffPayments(staffId: string): Promise<StaffPayment[]> {
+  const path = 'staffPayments';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), where('staffId', '==', staffId))
+    );
+    return snap.docs
+      .map(d => ({ id: d.id, ...d.data() } as StaffPayment))
+      .sort((a, b) => (b.paymentDate || b.createdAt || '').localeCompare(a.paymentDate || a.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function generateNextStaffPaymentCode(existing: StaffPayment[]): string {
+  const currentYear = new Date().getFullYear();
+  const prefix = `SPAY-${currentYear}-`;
+  const yearItems = existing.filter(p => p.paymentCode && p.paymentCode.startsWith(prefix));
+  let nextNum = 1;
+  if (yearItems.length > 0) {
+    const nums = yearItems
+      .map(p => parseInt(p.paymentCode.split('-').pop() || '', 10))
+      .filter(n => !isNaN(n));
+    if (nums.length > 0) {
+      nextNum = Math.max(...nums) + 1;
+    }
+  }
+  return `${prefix}${String(nextNum).padStart(3, '0')}`;
+}
+
+export async function recordStaffPayment(input: {
+  staff: StaffMember;
+  assignmentId?: string;
+  chargeType: StaffPaymentChargeType;
+  agreedAmount: number;
+  paidAmount: number;
+  paymentDate: string;
+  paymentMode: StaffPaymentMode;
+  paymentReference?: string;
+  notes?: string;
+  alsoLogExpense?: boolean;
+}): Promise<StaffPayment> {
+  const paidAmt = Math.round((Number(input.paidAmount) || 0) * 100) / 100;
+  const agreedAmt = Math.round((Number(input.agreedAmount) || 0) * 100) / 100;
+
+  if (paidAmt <= 0) {
+    throw new Error('Paid Amount must be greater than ₹0.');
+  }
+
+  const existingPayments = await getStaffPayments();
+  const paymentCode = generateNextStaffPaymentCode(existingPayments);
+  const newPaymentRef = doc(collection(db, 'staffPayments'));
+  const expenseRef = input.alsoLogExpense ? doc(collection(db, 'expenses')) : null;
+  const now = new Date().toISOString();
+
+  try {
+    const saved = await runTransaction(db, async transaction => {
+      let assignmentData: CrewAssignment | null = null;
+      const assignmentRef = input.assignmentId
+        ? doc(db, 'crewAssignments', input.assignmentId)
+        : null;
+
+      if (assignmentRef) {
+        const aSnap = await transaction.get(assignmentRef);
+        if (!aSnap.exists()) {
+          throw new Error('Linked crew assignment could not be found.');
+        }
+        assignmentData = { id: aSnap.id, ...aSnap.data() } as CrewAssignment;
+      }
+
+      let effectiveAgreed = agreedAmt;
+      let remainingAfter = Math.max(0, Math.round((effectiveAgreed - paidAmt) * 100) / 100);
+
+      if (assignmentRef && assignmentData) {
+        const prevPaid = assignmentData.paidCharge || 0;
+        const baseAgreed =
+          agreedAmt > 0 ? agreedAmt : assignmentData.agreedCharge || prevPaid + paidAmt;
+        effectiveAgreed = Math.max(baseAgreed, prevPaid + paidAmt);
+        const nextPaid = Math.round((prevPaid + paidAmt) * 100) / 100;
+        remainingAfter = Math.max(0, Math.round((effectiveAgreed - nextPaid) * 100) / 100);
+
+        const mappedChargeType: CrewChargeType =
+          input.chargeType === 'Fixed Salary' ? 'Custom Amount' : input.chargeType;
+
+        transaction.update(assignmentRef, {
+          chargeType: mappedChargeType,
+          agreedCharge: effectiveAgreed,
+          paidCharge: nextPaid,
+          remainingCharge: remainingAfter,
+          updatedAt: now
+        });
+      } else if (effectiveAgreed < paidAmt) {
+        effectiveAgreed = paidAmt;
+        remainingAfter = 0;
+      }
+
+      if (expenseRef) {
+        const expTitle = assignmentData
+          ? `Crew Payment: ${input.staff.fullName} (${assignmentData.transferOrderId} • ${paymentCode})`
+          : `Staff Payment: ${input.staff.fullName} (${paymentCode})`;
+        const expNotes = [
+          input.chargeType,
+          input.paymentMode,
+          input.paymentReference ? `Ref: ${input.paymentReference.trim()}` : '',
+          input.notes ? input.notes.trim() : ''
+        ]
+          .filter(Boolean)
+          .join(' | ');
+
+        transaction.set(expenseRef, {
+          title: expTitle.slice(0, 200),
+          amount: paidAmt,
+          category: 'Salaries',
+          date: input.paymentDate,
+          notes: expNotes.slice(0, 500),
+          createdAt: now
+        });
+      }
+
+      const paymentPayload = stripUndefined({
+        paymentCode,
+        staffId: input.staff.id,
+        staffName: input.staff.fullName,
+        assignmentId: assignmentData?.id,
+        assignmentCode: assignmentData?.assignmentCode,
+        transferOrderDocId: assignmentData?.transferOrderDocId,
+        transferOrderId: assignmentData?.transferOrderId,
+        taskTitle: assignmentData
+          ? `${assignmentData.designation} — ${assignmentData.specificTask}`
+          : undefined,
+        chargeType: input.chargeType,
+        agreedAmount: effectiveAgreed,
+        paidAmount: paidAmt,
+        remainingBalance: remainingAfter,
+        paymentDate: input.paymentDate,
+        paymentMode: input.paymentMode,
+        paymentReference: (input.paymentReference || '').trim() || undefined,
+        notes: (input.notes || '').trim() || undefined,
+        syncedExpenseId: expenseRef ? expenseRef.id : undefined,
+        createdAt: now
+      });
+
+      transaction.set(newPaymentRef, paymentPayload);
+      return { id: newPaymentRef.id, ...paymentPayload } as StaffPayment;
+    });
+
+    return saved;
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('not found')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, 'staffPayments');
+  }
+}
+
+export async function deleteStaffPayment(payment: StaffPayment): Promise<void> {
+  const path = `staffPayments/${payment.id}`;
+  try {
+    await runTransaction(db, async transaction => {
+      const payRef = doc(db, 'staffPayments', payment.id);
+      const aRef = payment.assignmentId ? doc(db, 'crewAssignments', payment.assignmentId) : null;
+      const expRef = payment.syncedExpenseId ? doc(db, 'expenses', payment.syncedExpenseId) : null;
+
+      if (aRef) {
+        const aSnap = await transaction.get(aRef);
+        if (aSnap.exists()) {
+          const aData = aSnap.data() as Omit<CrewAssignment, 'id'>;
+          const prevPaid = aData.paidCharge || 0;
+          const nextPaid = Math.max(0, Math.round((prevPaid - payment.paidAmount) * 100) / 100);
+          const agreed = aData.agreedCharge ?? 0;
+          const nextRemaining = Math.max(0, Math.round((agreed - nextPaid) * 100) / 100);
+          transaction.update(aRef, {
+            paidCharge: nextPaid,
+            remainingCharge: nextRemaining,
+            updatedAt: new Date().toISOString()
+          });
+        }
+      }
+
+      if (expRef) {
+        transaction.delete(expRef);
+      }
+      transaction.delete(payRef);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
  * Full Non-Destructive Backup Export
  */
 export async function exportFullDatabaseBackup() {
-  const [settings, customers, orders, invoices, expenses, packages, quotations, payments, quickSales] = await Promise.all([
+  const [
+    settings,
+    customers,
+    orders,
+    invoices,
+    expenses,
+    packages,
+    quotations,
+    payments,
+    quickSales,
+    externalStudios,
+    transferOrders,
+    transferOrderPayments,
+    transferOrderStatusHistory,
+    transferServiceCatalog,
+    transferOrderEvents,
+    transferWorkRequirements,
+    staffDesignations,
+    staffMembers,
+    crewAssignments,
+    staffPayments
+  ] = await Promise.all([
     getBusinessSettings(),
     getCustomers(),
     getOrders(),
@@ -1163,13 +3804,24 @@ export async function exportFullDatabaseBackup() {
     getPackages(),
     getQuotations(),
     getPayments(),
-    getQuickSales()
+    getQuickSales(),
+    getExternalStudios(),
+    getTransferOrders(),
+    getTransferOrderPayments(),
+    getTransferOrderStatusHistory(),
+    getTransferServiceCatalog(),
+    getTransferOrderEvents(),
+    getTransferWorkRequirements(),
+    getStaffDesignations(),
+    getStaffMembers(),
+    getCrewAssignments(),
+    getStaffPayments()
   ]);
 
   return {
     exportedAt: new Date().toISOString(),
     app: 'Shiv Studio & Printers Management',
-    version: '1.2',
+    version: '1.5',
     collections: {
       settings,
       customers,
@@ -1179,8 +3831,21 @@ export async function exportFullDatabaseBackup() {
       packages,
       quotations,
       payments,
-      quickSales
+      quickSales,
+      externalStudios,
+      transferOrders,
+      transferOrderPayments,
+      transferOrderStatusHistory,
+      transferServiceCatalog,
+      transferOrderEvents,
+      transferWorkRequirements,
+      staffDesignations,
+      staffMembers,
+      crewAssignments,
+      staffPayments
     }
   };
 }
+
+
 

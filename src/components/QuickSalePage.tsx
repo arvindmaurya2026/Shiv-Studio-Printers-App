@@ -259,10 +259,10 @@ export default function QuickSalePage({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-colors">
-        <div>
-          <h2 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-            <Zap className="h-5.5 w-5.5 text-amber-500" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-colors">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+            <Zap className="h-5 w-5 sm:h-5.5 sm:w-5.5 text-amber-500 shrink-0" />
             <span>Quick Sale (Walk-In Counter)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -274,7 +274,7 @@ export default function QuickSalePage({
           id="toggle-quick-sale-form-btn"
           type="button"
           onClick={() => setShowEntryForm(prev => !prev)}
-          className="flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+          className="w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
         >
           {showEntryForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           <span>{showEntryForm ? 'Hide Quick Sale Form' : 'New Quick Sale'}</span>
@@ -300,55 +300,55 @@ export default function QuickSalePage({
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
-          <div className="space-y-1">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
             <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">
               Today&apos;s Quick Sales
             </span>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+            <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
               ₹{todayTotal.toLocaleString('en-IN')}
             </p>
             <span className="text-[10px] text-slate-400 font-bold block">
               {todaySales.length} direct sale(s) today
             </span>
           </div>
-          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl">
-            <IndianRupee className="h-6 w-6" />
+          <div className="p-2.5 sm:p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl shrink-0">
+            <IndianRupee className="h-5.5 w-5.5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
-          <div className="space-y-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
             <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">
               This Month&apos;s Quick Sales
             </span>
-            <p className="text-2xl font-black text-slate-800 dark:text-white">
+            <p className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums">
               ₹{monthTotal.toLocaleString('en-IN')}
             </p>
             <span className="text-[10px] text-amber-500 font-bold block">
               {monthSales.length} sale(s) in {currentMonthStr}
             </span>
           </div>
-          <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-500 rounded-xl">
-            <ShoppingBag className="h-6 w-6" />
+          <div className="p-2.5 sm:p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-500 rounded-xl shrink-0">
+            <ShoppingBag className="h-5.5 w-5.5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
-          <div className="space-y-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
             <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">
               Total Quick Sale Revenue
             </span>
-            <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+            <p className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums">
               ₹{allTimeTotal.toLocaleString('en-IN')}
             </p>
             <span className="text-[10px] text-indigo-500 font-bold block">
               {quickSales.length} total recorded sales
             </span>
           </div>
-          <div className="p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl">
-            <Zap className="h-6 w-6" />
+          <div className="p-2.5 sm:p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl shrink-0">
+            <Zap className="h-5.5 w-5.5 sm:h-6 sm:w-6" />
           </div>
         </div>
       </div>
@@ -357,7 +357,7 @@ export default function QuickSalePage({
       {showEntryForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300"
+          className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300"
         >
           <div className="pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -637,12 +637,12 @@ export default function QuickSalePage({
                   <span>Direct Counter Sale — saves directly without creating any Customer record.</span>
                 </div>
 
-                <div className="flex gap-2.5">
+                <div className="flex flex-col sm:flex-row gap-2.5">
                   <button
                     id="qs-submit-btn"
                     type="submit"
                     disabled={loading}
-                    className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-3 rounded-xl shadow-xs cursor-pointer transition-colors disabled:opacity-50"
+                    className="flex-1 min-h-[44px] flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-3 rounded-xl shadow-xs cursor-pointer transition-colors disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     <span>{loading ? 'Saving Sale...' : 'Complete Quick Sale'}</span>
@@ -650,7 +650,7 @@ export default function QuickSalePage({
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="px-4 py-3 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold cursor-pointer"
+                    className="min-h-[44px] px-4 py-3 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold cursor-pointer"
                   >
                     Clear
                   </button>
@@ -695,9 +695,9 @@ export default function QuickSalePage({
 
       {/* Quick Sales Ledger Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs">
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
-            <FileText className="h-4 w-4 text-amber-500" />
+            <FileText className="h-4 w-4 text-amber-500 shrink-0" />
             <span>Quick Sales History ({filteredSales.length})</span>
           </h3>
           <span className="text-[11px] font-bold text-slate-400">
@@ -705,7 +705,90 @@ export default function QuickSalePage({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Cards View */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {filteredSales.length > 0 ? (
+            filteredSales.map(sale => {
+              const dt = new Date(sale.saleDateTime || sale.createdAt);
+              const dateDisplay = isNaN(dt.getTime())
+                ? sale.saleDate
+                : dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+              const timeDisplay = isNaN(dt.getTime())
+                ? ''
+                : dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+              return (
+                <div key={sale.id} className="p-4 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-black text-[11px] text-slate-700 dark:text-slate-200">
+                          {sale.saleId}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-semibold">
+                          {dateDisplay}{timeDisplay ? ` • ${timeDisplay}` : ''}
+                        </span>
+                      </div>
+                      <p className="font-extrabold text-sm text-slate-900 dark:text-white mt-0.5">{sale.productName}</p>
+                      {sale.notes && (
+                        <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">{sale.notes}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(sale)}
+                      title="Delete Quick Sale"
+                      className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-red-50 dark:bg-red-950/20 text-red-500 hover:bg-red-100 rounded-lg cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold uppercase">
+                        {sale.paymentMode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                          sale.paymentStatus === 'Paid'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : sale.paymentStatus === 'Partially Paid'
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                            : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                        }`}
+                      >
+                        {sale.paymentStatus}
+                      </span>
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <p className="font-black text-sm text-slate-900 dark:text-white">
+                        ₹{Number(sale.finalAmount).toLocaleString('en-IN')}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        {sale.quantity} × ₹{Number(sale.sellingPrice).toLocaleString('en-IN')}
+                        {sale.discount > 0 ? ` (-₹${Number(sale.discount).toLocaleString('en-IN')})` : ''}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="text-center py-10 px-4 text-slate-400 dark:text-slate-500">
+              <Zap className="h-9 w-9 mx-auto opacity-30 mb-2" />
+              <p className="font-extrabold uppercase text-[10px] tracking-wider">
+                No Quick Sales Recorded Yet
+              </p>
+              <p className="text-[11px] font-medium opacity-80">
+                Use the form above to log walk-in counter sales without customer details.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop & Tablet Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs font-semibold">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-850 border-b border-slate-100 dark:border-slate-800 text-[10px] uppercase font-bold text-slate-400 tracking-wider">

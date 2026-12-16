@@ -1,4 +1,27 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+  }
+
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  select {
+    max-width: 100%;
+  }
+}
 
 @media print {
   /* Hide all interactive app layout, sidebar, headers, footers and lists */

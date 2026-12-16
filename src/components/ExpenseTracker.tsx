@@ -89,13 +89,13 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       
       {/* Log New Expense (1/3 width) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs transition-colors h-fit">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xs transition-colors h-fit min-w-0">
         <div className="pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
           <h2 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-            <Coins className="h-4.5 w-4.5 text-red-500" />
+            <Coins className="h-4.5 w-4.5 text-red-500 shrink-0" />
             <span>Log Shop Expense</span>
           </h2>
           <p className="text-[10px] text-slate-400 mt-0.5">Record immediate overheads, utility payments, or raw materials</p>
@@ -121,8 +121,8 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Amount (INR) *</label>
               <input
                 id="exp-amount-input"
@@ -135,7 +135,7 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl font-bold dark:text-white"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Category Type *</label>
               <select
                 id="exp-category-select"
@@ -151,8 +151,8 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Expense Date *</label>
               <input
                 id="exp-date-input"
@@ -163,7 +163,7 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-slate-500 dark:text-slate-400 mb-1">Notes (Optional)</label>
               <input
                 id="exp-notes-input"
@@ -180,7 +180,7 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
             id="exp-submit-btn"
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 bg-red-500 hover:bg-red-600 text-white font-extrabold rounded-xl shadow-xs transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+            className="w-full py-2.5 min-h-[42px] bg-red-500 hover:bg-red-600 text-white font-extrabold rounded-xl shadow-xs transition-colors disabled:opacity-50 flex items-center justify-center gap-1 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>{loading ? 'Logging Overhead...' : 'Log Expense Amount'}</span>
@@ -189,10 +189,10 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
       </div>
 
       {/* Expense Listing & Reporting (2/3 width) */}
-      <div className="lg:col-span-2 space-y-4">
+      <div className="xl:col-span-2 space-y-4 min-w-0">
         
         {/* Statistics Banner */}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 tabular-nums">
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl flex items-center justify-between transition-colors">
             <div className="space-y-1">
               <p className="text-[10px] font-bold text-slate-400 uppercase">Selected Month Overheads</p>
@@ -249,7 +249,48 @@ export default function ExpenseTracker({ expenses, onRefresh }: ExpenseTrackerPr
 
         {/* Expenses Table */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs transition-colors">
-          <div className="overflow-x-auto">
+          {/* Mobile Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+            {filteredExpenses.length === 0 ? (
+              <div className="text-center py-10 px-4 text-xs text-slate-400">
+                No expense logs found matching selected criteria.
+              </div>
+            ) : (
+              filteredExpenses.map((exp) => (
+                <div key={exp.id} className="p-4 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                        {new Date(exp.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[9.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full">
+                        <Tag className="h-2.5 w-2.5" />
+                        {exp.category}
+                      </span>
+                    </div>
+                    <p className="font-extrabold text-slate-800 dark:text-white leading-snug">{exp.title}</p>
+                    {exp.notes && <p className="text-[10.5px] text-slate-400">{exp.notes}</p>}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-black text-red-500 text-sm tabular-nums">
+                      ₹{exp.amount.toLocaleString('en-IN')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(exp.id, exp.title)}
+                      className="p-2 min-w-[38px] min-h-[38px] bg-red-50 dark:bg-red-950/20 hover:bg-red-100 text-red-500 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                      title="Delete expense"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop & Tablet Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider bg-slate-50/50 dark:bg-slate-900/50">

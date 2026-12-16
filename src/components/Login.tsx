@@ -102,10 +102,10 @@ export default function Login({ onLoginSuccess }: LoginProps) {
   };
 
   return (
-    <div id="login-container" className="min-h-screen flex items-center justify-center bg-linear-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 p-4 transition-colors duration-300">
+    <div id="login-container" className="min-h-screen flex items-center justify-center bg-linear-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 p-3 sm:p-4 transition-colors duration-300">
       <div id="login-card" className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden transform transition-all">
         {/* Banner with logo representation */}
-        <div className="bg-linear-to-r from-amber-500 via-orange-500 to-indigo-600 p-8 text-white relative overflow-hidden">
+        <div className="bg-linear-to-r from-amber-500 via-orange-500 to-indigo-600 p-6 sm:p-8 text-white relative overflow-hidden">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.2),transparent_50%)]" />
           <div className="relative z-10 flex flex-col items-center text-center">
             <div className="flex items-center gap-2 mb-3">
@@ -116,18 +116,18 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                 <Printer className="h-6 w-6 text-indigo-300" />
               </div>
             </div>
-            <h1 className="text-2xl font-black tracking-tight">SHIV STUDIO</h1>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight">SHIV STUDIO</h1>
             <p className="text-xs text-amber-100 font-medium tracking-wider uppercase mt-1">&amp; PRINTERS MANAGEMENT</p>
           </div>
         </div>
 
         {/* Form area */}
-        <div className="p-8">
-          <div className="text-center mb-6">
-            <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+        <div className="p-5 sm:p-8">
+          <div className="text-center mb-5 sm:mb-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-white">
               {isSignUp ? 'Create Admin Account' : 'Admin Secure Login'}
             </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
               {isSignUp ? 'Register administrative credentials' : 'Sign in to access control panel'}
             </p>
           </div>
@@ -154,7 +154,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@shivstudio.com"
-                  className="w-full pl-10.5 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500 dark:focus:ring-indigo-500 dark:text-white transition-all"
+                  className="w-full pl-10.5 pr-4 py-2.5 min-h-[44px] bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500 dark:focus:ring-indigo-500 dark:text-white transition-all"
                 />
               </div>
             </div>
@@ -174,13 +174,13 @@ export default function Login({ onLoginSuccess }: LoginProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10.5 pr-10.5 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500 dark:focus:ring-indigo-500 dark:text-white transition-all"
+                  className="w-full pl-10.5 pr-11 py-2.5 min-h-[44px] bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500 dark:focus:ring-indigo-500 dark:text-white transition-all"
                 />
                 <button
                   id="toggle-password-btn"
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
                 </button>
@@ -191,7 +191,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
               id="submit-auth-btn"
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-linear-to-r from-amber-500 to-orange-500 dark:from-indigo-600 dark:to-indigo-500 hover:opacity-95 text-white font-semibold rounded-xl text-sm shadow-lg shadow-orange-500/10 dark:shadow-indigo-600/10 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 dark:focus:ring-indigo-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2"
+              className="w-full py-3 min-h-[44px] bg-linear-to-r from-amber-500 to-orange-500 dark:from-indigo-600 dark:to-indigo-500 hover:opacity-95 text-white font-semibold rounded-xl text-sm shadow-lg shadow-orange-500/10 dark:shadow-indigo-600/10 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 dark:focus:ring-indigo-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2 cursor-pointer"
             >
               {loading ? (
                 <div className="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -203,7 +203,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
             </button>
           </form>
 
-          <div className="relative my-6">
+          <div className="relative my-5 sm:my-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-slate-200 dark:border-slate-800"></div>
             </div>
@@ -218,9 +218,9 @@ export default function Login({ onLoginSuccess }: LoginProps) {
             type="button"
             onClick={handleGoogleLogin}
             disabled={loading}
-            className="w-full py-2.5 mb-3.5 bg-white hover:bg-slate-50 dark:bg-slate-850 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs transition-colors border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
+            className="w-full py-2.5 min-h-[44px] mb-3 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs transition-colors border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
           >
-            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <svg className="h-4.5 w-4.5 shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
               <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
               <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>
@@ -234,19 +234,19 @@ export default function Login({ onLoginSuccess }: LoginProps) {
             id="demo-login-btn"
             type="button"
             onClick={handleDemoLogin}
-            className="w-full py-2.5 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs transition-colors border border-slate-200/50 dark:border-slate-700/50 flex items-center justify-center gap-1.5"
+            className="w-full py-2.5 px-3 min-h-[44px] bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs transition-colors border border-slate-200/50 dark:border-slate-700/50 flex items-center justify-center gap-1.5 text-center cursor-pointer"
           >
-            <Sparkles className="h-4 w-4 text-amber-500" />
+            <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />
             <span>Login with Demo Admin (auto-create admin@shivstudio.com)</span>
           </button>
 
-          <div className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-5 sm:mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
             {isSignUp ? 'Already have an admin account?' : 'Need to set up a new system?'}
             <button
               id="toggle-signup-btn"
               type="button"
               onClick={() => setIsSignUp(!isSignUp)}
-              className="ml-1 text-amber-600 dark:text-indigo-400 font-bold hover:underline"
+              className="ml-1 text-amber-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
             >
               {isSignUp ? 'Sign In' : 'Register Admin'}
             </button>

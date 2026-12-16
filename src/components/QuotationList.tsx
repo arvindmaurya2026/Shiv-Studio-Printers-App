@@ -736,8 +736,8 @@ export default function QuotationList({
   return (
     <div className="space-y-6">
       {/* Top Navigation Tabs: Quotations | Bookings | Library */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-3 rounded-2xl">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-3 rounded-2xl">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
           <button
             type="button"
             onClick={() => {
@@ -745,7 +745,7 @@ export default function QuotationList({
               setPrintPreviewState(null);
               setShowForm(false);
             }}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 dark:bg-indigo-600 text-white shadow-xs cursor-pointer shrink-0"
+            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] rounded-xl text-xs font-extrabold bg-amber-500 dark:bg-indigo-600 text-white shadow-xs cursor-pointer shrink-0"
           >
             <FileCheck2 className="h-4 w-4" />
             <span>Quotations</span>
@@ -755,7 +755,7 @@ export default function QuotationList({
           <button
             type="button"
             onClick={() => onNavigateTab?.('orders')}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
+            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
           >
             <Briefcase className="h-4 w-4 text-slate-400" />
             <span>Bookings</span>
@@ -769,7 +769,7 @@ export default function QuotationList({
           <button
             type="button"
             onClick={() => onNavigateTab?.('packages')}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
+            className="flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
           >
             <BookOpen className="h-4 w-4 text-slate-400" />
             <span>Library</span>
@@ -795,7 +795,7 @@ export default function QuotationList({
               setShowForm(true);
             }
           }}
-          className="flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+          className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
         >
           {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           <span>{showForm ? 'Cancel Quotation' : 'New Quotation'}</span>
@@ -855,11 +855,11 @@ export default function QuotationList({
       {showForm && (
         <form
           onSubmit={handleSubmit}
-          className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300"
+          className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300"
         >
           <div className="pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
-              <FileCheck2 className="h-5 w-5 text-amber-500" />
+              <FileCheck2 className="h-5 w-5 text-amber-500 shrink-0" />
               <span>{editingQuotation ? `Edit Quotation (${editingQuotation.quotationNo})` : 'New Professional Quotation'}</span>
             </h3>
             <span className="text-[10px] text-slate-400 font-bold">
@@ -868,8 +868,8 @@ export default function QuotationList({
           </div>
 
           {/* 1. Customer, Dates, Version & Primary Location */}
-          <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+            <div className="sm:col-span-2 min-w-0">
               <div className="flex items-center justify-between mb-1">
                 <label className="text-slate-500 dark:text-slate-400">Customer *</label>
                 <button
@@ -1317,7 +1317,7 @@ export default function QuotationList({
             </div>
 
             {/* Pricing Card */}
-            <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 p-5 rounded-2xl space-y-4 flex flex-col justify-between">
+            <div className="bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-2xl space-y-4 flex flex-col justify-between tabular-nums">
               <div className="space-y-3">
                 <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">
                   Quotation Calculation Summary
@@ -1369,14 +1369,14 @@ export default function QuotationList({
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-4">
                 <button
                   type="button"
                   onClick={() => {
                     setShowForm(false);
                     resetForm();
                   }}
-                  className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1384,7 +1384,7 @@ export default function QuotationList({
                   id="quot-save-btn"
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 min-h-[42px] rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {loading ? 'Saving...' : editingQuotation ? 'Update Quotation' : 'Save Professional Quotation'}
                 </button>
@@ -1398,22 +1398,22 @@ export default function QuotationList({
       {!showForm && !selectedQuotation && !printPreviewState && (
         <>
           {/* KPI Strip */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
-              <div className="space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 tabular-nums">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
                 <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">Total Quoted Value</span>
-                <p className="text-2xl font-black text-slate-800 dark:text-white">₹{totalQuotesValue.toLocaleString('en-IN')}</p>
+                <p className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white truncate">₹{totalQuotesValue.toLocaleString('en-IN')}</p>
                 <span className="text-[10px] text-indigo-500 font-bold block">{quotations.length} quotations</span>
               </div>
-              <div className="p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl">
-                <FileCheck2 className="h-6 w-6" />
+              <div className="p-2.5 sm:p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl shrink-0">
+                <FileCheck2 className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
-              <div className="space-y-1">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
                 <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">Active Proposals</span>
-                <p className="text-2xl font-black text-amber-600 dark:text-amber-400">₹{activePipelineValue.toLocaleString('en-IN')}</p>
+                <p className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 truncate">₹{activePipelineValue.toLocaleString('en-IN')}</p>
                 <span className="text-[10px] text-amber-500 font-bold block">
                   {quotations.filter(q => {
                     const st = getEffectiveStatus(q);
@@ -1421,15 +1421,15 @@ export default function QuotationList({
                   }).length} in quotation pipeline
                 </span>
               </div>
-              <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-500 rounded-xl">
-                <Send className="h-6 w-6" />
+              <div className="p-2.5 sm:p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-500 rounded-xl shrink-0">
+                <Send className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl flex items-center justify-between">
-              <div className="space-y-1">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl flex items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
                 <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">Accepted &amp; Booked</span>
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">₹{acceptedOrBookedValue.toLocaleString('en-IN')}</p>
+                <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">₹{acceptedOrBookedValue.toLocaleString('en-IN')}</p>
                 <span className="text-[10px] text-emerald-500 font-bold block">
                   {quotations.filter(q => {
                     const st = getEffectiveStatus(q);
@@ -1437,8 +1437,8 @@ export default function QuotationList({
                   }).length} confirmed deals
                 </span>
               </div>
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl">
-                <CheckCircle2 className="h-6 w-6" />
+              <div className="p-2.5 sm:p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl shrink-0">
+                <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
             </div>
           </div>
@@ -1446,7 +1446,7 @@ export default function QuotationList({
           {/* Search, Filter Button, Select Button & Status Filter Pills */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-3">
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              <div className="flex-1 relative">
+              <div className="flex-1 relative min-w-0">
                 <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400 pointer-events-none" />
                 <input
                   type="text"
@@ -1461,7 +1461,7 @@ export default function QuotationList({
                 <button
                   type="button"
                   onClick={() => setShowFiltersPanel(prev => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[40px] rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                     showFiltersPanel || activeFiltersCount > 0
                       ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
                       : 'bg-slate-50 dark:bg-slate-850 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100'
@@ -1477,7 +1477,7 @@ export default function QuotationList({
                     setSelectMode(prev => !prev);
                     setSelectedIds([]);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[40px] rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                     selectMode
                       ? 'bg-amber-500 text-white border-amber-500'
                       : 'bg-slate-50 dark:bg-slate-850 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100'
@@ -1491,7 +1491,7 @@ export default function QuotationList({
 
             {/* Collapsible Advanced Filters */}
             {showFiltersPanel && (
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Package Type</label>
                   <select
@@ -1798,14 +1798,14 @@ export default function QuotationList({
 
       {/* Quick Add Customer Modal */}
       {showNewCustomerModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <UserPlus className="h-4.5 w-4.5 text-amber-500" />
+                <UserPlus className="h-4.5 w-4.5 text-amber-500 shrink-0" />
                 <span>Add New Customer</span>
               </h3>
-              <button type="button" onClick={() => setShowNewCustomerModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button type="button" onClick={() => setShowNewCustomerModal(false)} className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1853,18 +1853,18 @@ export default function QuotationList({
                   className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white resize-none"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowNewCustomerModal(false)}
-                  className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2 min-h-[40px] bg-slate-100 dark:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingCustomer}
-                  className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-5 py-2 min-h-[40px] bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {savingCustomer ? 'Saving...' : 'Save & Select'}
                 </button>
@@ -1876,14 +1876,14 @@ export default function QuotationList({
 
       {/* Convert Accepted Quotation to Booking Modal */}
       {bookingModalQuot && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <ShoppingCart className="h-4.5 w-4.5 text-emerald-500" />
+                <ShoppingCart className="h-4.5 w-4.5 text-emerald-500 shrink-0" />
                 <span>Convert Quotation to Booking</span>
               </h3>
-              <button type="button" onClick={() => setBookingModalQuot(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button type="button" onClick={() => setBookingModalQuot(null)} className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1930,18 +1930,18 @@ export default function QuotationList({
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setBookingModalQuot(null)}
-                  className="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2 min-h-[40px] bg-slate-100 dark:bg-slate-800 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={convertingBooking}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-5 py-2 min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   {convertingBooking ? 'Creating Booking...' : 'Confirm & Create Booking'}
                 </button>

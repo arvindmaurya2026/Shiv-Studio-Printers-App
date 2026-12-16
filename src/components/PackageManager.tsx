@@ -321,10 +321,10 @@ export default function PackageManager({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-colors">
-        <div>
-          <h2 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-            <Package className="h-5.5 w-5.5 text-amber-500" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-colors">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+            <Package className="h-5 w-5 sm:h-5.5 sm:w-5.5 text-amber-500 shrink-0" />
             <span>Photography &amp; Studio Packages</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -343,7 +343,7 @@ export default function PackageManager({
               openCreateForm();
             }
           }}
-          className="flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+          className="w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
         >
           {showForm ? <X className="h-4.5 w-4.5" /> : <Plus className="h-4.5 w-4.5" />}
           <span>{showForm ? 'Cancel Form' : 'Add New Package'}</span>
@@ -373,30 +373,30 @@ export default function PackageManager({
 
       {/* Simple Two-Section Package Form + Live Package Preview */}
       {showForm && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
           {/* Left: Two-Section Form */}
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300"
+            className="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300"
           >
             <div className="pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
-                  <Sparkles className="h-4.5 w-4.5 text-amber-500" />
-                  <span>{editingPkg ? `Edit Package: ${editingPkg.name}` : 'Create New Package'}</span>
+                  <Sparkles className="h-4.5 w-4.5 text-amber-500 shrink-0" />
+                  <span className="break-words">{editingPkg ? `Edit Package: ${editingPkg.name}` : 'Create New Package'}</span>
                 </h3>
                 <p className="text-[11px] text-slate-400 font-normal mt-0.5">
                   Fill in the package info and delivery details below, then check the live preview before saving.
                 </p>
               </div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100/80 dark:bg-indigo-950/60 text-amber-800 dark:text-indigo-300">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100/80 dark:bg-indigo-950/60 text-amber-800 dark:text-indigo-300 shrink-0">
                 Single Final Price Only
               </span>
             </div>
 
             {/* SECTION 1: Package Information */}
-            <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <div className="flex items-center gap-2.5 pb-3 border-b border-slate-200/70 dark:border-slate-800">
                 <span className="h-6 w-6 rounded-lg bg-amber-500 dark:bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0">
                   1
@@ -519,7 +519,7 @@ export default function PackageManager({
             </div>
 
             {/* SECTION 2: Delivery Details */}
-            <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <div className="bg-slate-50/70 dark:bg-slate-950/30 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <span className="h-6 w-6 rounded-lg bg-indigo-600 dark:bg-amber-500 text-white text-xs font-black flex items-center justify-center shrink-0">
@@ -641,14 +641,14 @@ export default function PackageManager({
             </div>
 
             {/* Form Actions */}
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => {
                   setShowForm(false);
                   resetForm();
                 }}
-                className="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-bold cursor-pointer"
+                className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-bold cursor-pointer"
               >
                 Cancel
               </button>
@@ -656,7 +656,7 @@ export default function PackageManager({
                 id="pkg-save-btn"
                 type="submit"
                 disabled={loading}
-                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto min-h-[42px] px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
               >
                 {loading ? 'Saving...' : editingPkg ? 'Save Changes' : 'Save Package'}
               </button>
@@ -664,7 +664,7 @@ export default function PackageManager({
           </form>
 
           {/* Right: Live Package Preview before saving */}
-          <div className="xl:col-span-5 xl:sticky xl:top-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 space-y-5 shadow-xs">
+          <div className="xl:col-span-5 xl:sticky xl:top-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Eye className="h-4.5 w-4.5 text-amber-500" />
@@ -676,7 +676,7 @@ export default function PackageManager({
             </div>
 
             {/* Preview Header */}
-            <div className="flex items-start justify-between gap-4 bg-slate-50/80 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 bg-slate-50/80 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4">
               <div className="space-y-1.5 min-w-0">
                 <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-100/80 dark:bg-indigo-950/60 text-amber-700 dark:text-indigo-300">
                   {category || 'Select Category'}
@@ -686,11 +686,11 @@ export default function PackageManager({
                 </h3>
               </div>
 
-              <div className="text-right shrink-0">
+              <div className="sm:text-right shrink-0">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
                   Final Price
                 </span>
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                   ₹{numericPrice.toLocaleString('en-IN')}
                 </p>
               </div>
@@ -862,15 +862,15 @@ export default function PackageManager({
               return (
                 <div
                   key={pkg.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4 transition-colors"
+                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-4 transition-colors"
                 >
                   <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
                         <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-indigo-950/40 text-amber-600 dark:text-indigo-400 mb-1.5">
                           {pkg.category}
                         </span>
-                        <h3 className="text-base font-black text-slate-800 dark:text-white leading-tight">
+                        <h3 className="text-base font-black text-slate-800 dark:text-white leading-tight break-words">
                           {pkg.name}
                         </h3>
                       </div>
@@ -879,7 +879,7 @@ export default function PackageManager({
                         <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">
                           Final Price
                         </span>
-                        <p className="text-xl font-black text-slate-800 dark:text-white">
+                        <p className="text-xl font-black text-slate-800 dark:text-white tabular-nums">
                           ₹{pkg.price.toLocaleString('en-IN')}
                         </p>
                         <button

@@ -199,10 +199,10 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
     <div className="space-y-6">
 
       {/* 1. Header Block with Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-colors">
-        <div>
-          <h2 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-            <FileText className="h-5.5 w-5.5 text-amber-500" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-colors">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+            <FileText className="h-5.5 w-5.5 text-amber-500 shrink-0" />
             <span>Invoice &amp; Billing Ledger</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">Generate compliant tax invoices, track settlements, and manage customer receipts</p>
@@ -210,7 +210,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
         <button
           id="toggle-create-invoice-btn"
           onClick={() => setShowCreateForm(!showCreateForm)}
-          className="flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+          className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
         >
           {showCreateForm ? <X className="h-4.5 w-4.5" /> : <Plus className="h-4.5 w-4.5" />}
           <span>{showCreateForm ? 'Cancel Form' : 'Compile New Invoice'}</span>
@@ -233,47 +233,47 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
 
       {/* 2. KPI Summary Panels */}
       {!showCreateForm && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 tabular-nums">
           
           {/* Card 1: Total Invoices */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-all shadow-xs flex items-center justify-between">
-            <div className="space-y-1">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-all shadow-xs flex items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
               <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">Total Invoices</span>
-              <p className="text-2xl font-black text-slate-800 dark:text-white leading-none">
+              <p className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white leading-none truncate">
                 ₹{totalInvoicesAmount.toLocaleString('en-IN')}
               </p>
               <span className="text-[10px] text-indigo-500 font-bold block">{totalInvoicesCount} invoices generated</span>
             </div>
-            <div className="p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl">
-              <FileText className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500 rounded-xl shrink-0">
+              <FileText className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
 
           {/* Card 2: Pending Outstanding Balance */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-all shadow-xs flex items-center justify-between">
-            <div className="space-y-1">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-all shadow-xs flex items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
               <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">Pending Payments (Due)</span>
-              <p className="text-2xl font-black text-amber-600 dark:text-amber-400 leading-none">
+              <p className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 leading-none truncate">
                 ₹{pendingPaymentsAmount.toLocaleString('en-IN')}
               </p>
               <span className="text-[10px] text-amber-500 font-bold block">{pendingInvoicesCount} outstanding collections</span>
             </div>
-            <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-500 rounded-xl">
-              <Clock className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-500 rounded-xl shrink-0">
+              <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
 
           {/* Card 3: Fully Paid Settled */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-all shadow-xs flex items-center justify-between">
-            <div className="space-y-1">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-all shadow-xs flex items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
               <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">Fully Settled Invoices</span>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none">
+              <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none truncate">
                 ₹{paidInvoicesAmount.toLocaleString('en-IN')}
               </p>
               <span className="text-[10px] text-emerald-500 font-bold block">{paidInvoicesCount} fully paid receipts</span>
             </div>
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl">
-              <CheckCircle className="h-6 w-6" />
+            <div className="p-2.5 sm:p-3 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500 rounded-xl shrink-0">
+              <CheckCircle className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
           </div>
 
@@ -282,8 +282,8 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
 
       {/* 3. Invoice Creation Form Modal */}
       {showCreateForm && (
-        <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 transition-all space-y-6">
-          <div className="pb-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 transition-all space-y-5 sm:space-y-6">
+          <div className="pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
               <Plus className="h-5 w-5 text-amber-500 animate-pulse" />
               <span>Compile Customer Invoice</span>
@@ -336,12 +336,12 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
 
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1.5">3. Service Type *</label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     id="inv-service-studio-btn"
                     type="button"
                     onClick={() => setServiceCategory('studio')}
-                    className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+                    className={`flex items-center justify-center gap-2 p-2.5 min-h-[42px] rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
                       serviceCategory === 'studio'
                         ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
                         : 'bg-slate-50 dark:bg-slate-850 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-300'
@@ -354,7 +354,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
                     id="inv-service-printing-btn"
                     type="button"
                     onClick={() => setServiceCategory('printing')}
-                    className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+                    className={`flex items-center justify-center gap-2 p-2.5 min-h-[42px] rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
                       serviceCategory === 'printing'
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                         : 'bg-slate-50 dark:bg-slate-850 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300'
@@ -366,8 +366,8 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="min-w-0">
                   <label className="block text-slate-500 dark:text-slate-400 mb-1">Invoice Date *</label>
                   <input
                     id="inv-date-input"
@@ -378,7 +378,7 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
                     className="w-full p-2.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-850 rounded-xl dark:text-white"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-slate-500 dark:text-slate-400 mb-1">Due Date *</label>
                   <input
                     id="inv-duedate-input"
@@ -471,22 +471,22 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
               </div>
 
               {/* Submit triggers */}
-              <div className="flex gap-2.5 pt-4">
-                <button
-                  id="inv-submit-btn"
-                  type="submit"
-                  disabled={loading}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-2.5 rounded-xl cursor-pointer transition-colors"
-                >
-                  {loading ? 'Creating...' : 'Confirm & Save Invoice'}
-                </button>
+              <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-4">
                 <button
                   id="inv-form-cancel"
                   type="button"
                   onClick={() => setShowCreateForm(false)}
-                  className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl cursor-pointer text-xs"
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl cursor-pointer text-xs"
                 >
                   Cancel
+                </button>
+                <button
+                  id="inv-submit-btn"
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-2.5 min-h-[42px] rounded-xl cursor-pointer transition-colors"
+                >
+                  {loading ? 'Creating...' : 'Confirm & Save Invoice'}
                 </button>
               </div>
 
@@ -537,7 +537,100 @@ export default function InvoiceList({ invoices, customers, orders, settings, onR
       {/* 5. Invoices List Table */}
       {!showCreateForm && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs transition-colors">
-          <div className="overflow-x-auto">
+          {/* Mobile Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+            {filteredInvoices.length > 0 ? (
+              filteredInvoices.map((inv) => {
+                const outstandingBalance = inv.balanceAmount;
+                const matchedOrd = orders.find(o => o.orderId === inv.orderId);
+                const cat = inv.serviceCategory || matchedOrd?.category;
+                return (
+                  <div key={inv.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-black text-slate-850 dark:text-white text-sm block">
+                          {inv.invoiceNo}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-bold">
+                          Due: {new Date(inv.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} • {inv.orderId}
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide shrink-0 ${
+                          inv.status === 'Paid'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                            : inv.status === 'Partially Paid'
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
+                            : 'bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400'
+                        }`}
+                      >
+                        {inv.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-extrabold text-slate-800 dark:text-slate-200 truncate">
+                          {inv.customerName}
+                        </p>
+                        <p className="text-[10.5px] text-slate-400">
+                          {inv.mobile}
+                          {cat && (
+                            <span
+                              className={`ml-2 font-extrabold ${
+                                cat === 'printing'
+                                  ? 'text-indigo-500 dark:text-indigo-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              • {cat === 'printing' ? 'Printing Press' : 'Studio Service'}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="text-right tabular-nums shrink-0">
+                        <span className="font-black text-slate-850 dark:text-white text-sm block">
+                          ₹{inv.totalAmount.toLocaleString('en-IN')}
+                        </span>
+                        {outstandingBalance > 0 && (
+                          <span className="text-[10px] text-amber-500 font-bold block">
+                            Due: ₹{outstandingBalance.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
+                      <button
+                        type="button"
+                        onClick={() => setViewingInvoice(inv)}
+                        className="px-3 min-h-[38px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg inline-flex items-center gap-1.5 text-[11px] font-bold cursor-pointer"
+                      >
+                        <Eye className="h-4 w-4" />
+                        <span>View / Print</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(inv.id, inv.invoiceNo)}
+                        className="p-2 min-w-[38px] min-h-[38px] bg-red-50 dark:bg-red-950/20 text-red-500 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                        title="Delete Invoice"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="text-center py-10 px-4 text-slate-400 dark:text-slate-500">
+                <FileText className="h-9 w-9 mx-auto opacity-30 mb-2" />
+                <p className="font-extrabold uppercase text-[10px] tracking-wider">No Invoices Located</p>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop & Tablet Table View (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs font-semibold">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-850 border-b border-slate-100 dark:border-slate-800 text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">

@@ -441,9 +441,9 @@ export default function OrderForm({
     <div id="order-form-panel" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl transition-colors">
       
       {/* Header */}
-      <div className="bg-linear-to-r from-amber-500 via-orange-500 to-indigo-600 px-6 py-4 text-white flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-black uppercase tracking-wider">
+      <div className="bg-linear-to-r from-amber-500 via-orange-500 to-indigo-600 px-4 sm:px-6 py-4 text-white flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-black uppercase tracking-wider truncate">
             {editingOrder ? `Edit Booking (${editingOrder.orderId})` : 'New Booking Order'}
           </h2>
           <p className="text-[10px] text-amber-100 tracking-wide font-medium">Shiv Studio &amp; Printers Order Management System</p>
@@ -451,13 +451,13 @@ export default function OrderForm({
         <button 
           id="close-order-form-btn"
           onClick={onClose} 
-          className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-white transition-colors"
+          className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-lg text-white transition-colors shrink-0 cursor-pointer"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300">
+      <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300">
         
         {error && (
           <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 text-red-600 dark:text-red-400 rounded-xl">
@@ -467,9 +467,9 @@ export default function OrderForm({
 
         {/* 1. Customer Selection */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs uppercase font-extrabold tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-              <User className="h-4.5 w-4.5 text-amber-500" />
+              <User className="h-4.5 w-4.5 text-amber-500 shrink-0" />
               <span>Customer Information *</span>
             </h3>
             <button
@@ -505,10 +505,10 @@ export default function OrderForm({
         </div>
 
         {/* 1b. Optional Package Selection */}
-        <div className="space-y-3 bg-slate-50/70 dark:bg-slate-850/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
-          <div className="flex items-center justify-between gap-2">
+        <div className="space-y-3 bg-slate-50/70 dark:bg-slate-850/40 p-3.5 sm:p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs uppercase font-extrabold tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-              <PackageIcon className="h-4.5 w-4.5 text-amber-500" />
+              <PackageIcon className="h-4.5 w-4.5 text-amber-500 shrink-0" />
               <span>Select Studio Package (Optional)</span>
             </h3>
             <span className="text-[10px] font-bold text-slate-400">
@@ -725,12 +725,12 @@ export default function OrderForm({
             <PlusCircle className="h-4.5 w-4.5 text-amber-500" />
             <span>Select Service Classification *</span>
           </h3>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <button
               id="cat-studio-btn"
               type="button"
               onClick={() => handleCategoryChange('studio')}
-              className={`p-3.5 rounded-xl border flex flex-col items-center gap-1.5 transition-all font-extrabold ${
+              className={`p-3 sm:p-3.5 rounded-xl border flex flex-col items-center justify-center text-center gap-1.5 min-h-[44px] transition-all font-extrabold cursor-pointer ${
                 category === 'studio'
                   ? 'bg-amber-500 text-white border-amber-500 shadow-md'
                   : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -743,7 +743,7 @@ export default function OrderForm({
               id="cat-printing-btn"
               type="button"
               onClick={() => handleCategoryChange('printing')}
-              className={`p-3.5 rounded-xl border flex flex-col items-center gap-1.5 transition-all font-extrabold ${
+              className={`p-3 sm:p-3.5 rounded-xl border flex flex-col items-center justify-center text-center gap-1.5 min-h-[44px] transition-all font-extrabold cursor-pointer ${
                 category === 'printing'
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
                   : 'bg-slate-50 dark:bg-slate-850 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -765,7 +765,7 @@ export default function OrderForm({
                 key={service}
                 type="button"
                 onClick={() => setServiceType(service)}
-                className={`p-2.5 rounded-xl text-xs border font-extrabold text-center truncate ${
+                className={`p-2.5 min-h-[42px] rounded-xl text-xs border font-extrabold text-center truncate cursor-pointer ${
                   serviceType === service
                     ? 'bg-slate-800 dark:bg-white text-white dark:text-slate-900 border-slate-850 dark:border-white shadow-xs'
                     : 'bg-slate-50 dark:bg-slate-850/50 border-slate-200/60 dark:border-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -916,12 +916,12 @@ export default function OrderForm({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-3 justify-end pt-4 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex flex-col-reverse sm:flex-row gap-3 sm:justify-end pt-4 border-t border-slate-100 dark:border-slate-800">
           <button
             id="form-cancel-btn"
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl"
+            className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl cursor-pointer"
           >
             Cancel
           </button>
@@ -929,7 +929,7 @@ export default function OrderForm({
             id="form-submit-btn"
             type="submit"
             disabled={loading}
-            className="px-6 py-2.5 bg-linear-to-r from-amber-500 to-orange-500 dark:from-indigo-600 dark:to-indigo-500 hover:opacity-95 text-white font-extrabold rounded-xl shadow-md disabled:opacity-50 flex items-center gap-1.5"
+            className="w-full sm:w-auto px-6 py-2.5 min-h-[42px] bg-linear-to-r from-amber-500 to-orange-500 dark:from-indigo-600 dark:to-indigo-500 hover:opacity-95 text-white font-extrabold rounded-xl shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FileText className="h-4.5 w-4.5" />
             <span>{loading ? 'Processing...' : editingOrder ? 'Update Booking' : 'Save & Book Order'}</span>

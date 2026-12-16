@@ -99,21 +99,30 @@ export default function PaymentReceiptView({
   return (
     <div id="payment-receipt-overlay" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl max-w-3xl mx-auto">
       {/* Control Bar */}
-      <div className="bg-slate-100 dark:bg-slate-800 px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex items-center gap-2">
-          <Receipt className="h-5 w-5 text-emerald-500" />
-          <span className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">
-            Payment Receipt ({payment.receiptNo})
-          </span>
+      <div className="bg-slate-100 dark:bg-slate-800 px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 print:hidden">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Receipt className="h-5 w-5 text-emerald-500 shrink-0" />
+            <span className="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-white uppercase tracking-wider truncate">
+              Payment Receipt ({payment.receiptNo})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="sm:hidden p-2 min-h-[38px] min-w-[38px] flex items-center justify-center bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handlePrint}
-            className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs cursor-pointer"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 min-h-[38px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xs cursor-pointer"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4 shrink-0" />
             <span>Print</span>
           </button>
 
@@ -121,25 +130,25 @@ export default function PaymentReceiptView({
             type="button"
             onClick={handleDownloadPDF}
             disabled={isDownloading}
-            className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 min-h-[38px] bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>{isDownloading ? 'Generating...' : 'Download PDF'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleWhatsAppShare}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs cursor-pointer"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 min-h-[38px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xs cursor-pointer"
           >
-            <Share2 className="h-4 w-4" />
+            <Share2 className="h-4 w-4 shrink-0" />
             <span>WhatsApp Share</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="hidden sm:flex items-center justify-center p-2 min-h-[38px] min-w-[38px] bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
           >
             <X className="h-4.5 w-4.5" />
           </button>
@@ -147,9 +156,9 @@ export default function PaymentReceiptView({
       </div>
 
       {/* Printable A4 Receipt */}
-      <div id="print-payment-receipt-a4" className="print-invoice-target p-8 bg-white text-slate-800 print:p-0 print:text-black">
+      <div id="print-payment-receipt-a4" className="print-invoice-target p-4 sm:p-8 bg-white text-slate-800 print:p-0 print:text-black">
         {/* Studio Header */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 pb-6 border-b-2 border-slate-200">
+        <div className="flex flex-col md:flex-row print:flex-row md:items-start print:items-start justify-between gap-5 sm:gap-6 pb-6 border-b-2 border-slate-200">
           <div className="space-y-3 flex-1">
             <div className="flex items-center gap-3">
               {settings.logoUrl ? (
@@ -250,30 +259,30 @@ export default function PaymentReceiptView({
 
         {/* Financial Breakdown Table */}
         <div className="py-6">
-          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-6 space-y-3 text-xs font-semibold">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200/70">
+          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 sm:p-6 space-y-3 text-xs font-semibold tabular-nums">
+            <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-200/70">
               <span className="text-slate-500">Total Bill / Invoice Amount</span>
-              <span className="text-sm font-black text-slate-800">₹{payment.totalAmount.toLocaleString('en-IN')}</span>
+              <span className="text-sm font-black text-slate-800 shrink-0">₹{payment.totalAmount.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200/70">
+            <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-200/70">
               <span className="text-slate-500">Previously Received Amount</span>
-              <span className="font-bold text-slate-700">₹{payment.previouslyReceived.toLocaleString('en-IN')}</span>
+              <span className="font-bold text-slate-700 shrink-0">₹{payment.previouslyReceived.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200/70 text-emerald-700">
+            <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-200/70 text-emerald-700">
               <span className="font-extrabold">Amount Received Today ({payment.paymentMode})</span>
-              <span className="text-base font-black">+ ₹{payment.paymentAmount.toLocaleString('en-IN')}</span>
+              <span className="text-base font-black shrink-0">+ ₹{payment.paymentAmount.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between items-center pb-2 border-b border-slate-200/70">
+            <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-200/70">
               <span className="text-slate-500">Total Received Till Date</span>
-              <span className="font-bold text-slate-800">₹{totalReceivedAfter.toLocaleString('en-IN')}</span>
+              <span className="font-bold text-slate-800 shrink-0">₹{totalReceivedAfter.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between items-center pt-1 text-sm font-black">
+            <div className="flex justify-between items-center gap-2 pt-1 text-sm font-black">
               <span className="uppercase text-slate-800">Remaining Balance Due</span>
-              <span className={payment.remainingBalance > 0 ? 'text-amber-600 text-base' : 'text-emerald-600 text-base'}>
+              <span className={`shrink-0 ${payment.remainingBalance > 0 ? 'text-amber-600 text-base' : 'text-emerald-600 text-base'}`}>
                 ₹{payment.remainingBalance.toLocaleString('en-IN')}
               </span>
             </div>
@@ -288,9 +297,9 @@ export default function PaymentReceiptView({
         </div>
 
         {/* Signatures */}
-        <div className="pt-8 flex justify-between items-end text-[10px] font-bold text-slate-400 uppercase border-t border-slate-100">
+        <div className="pt-8 flex flex-wrap print:flex-nowrap justify-between items-end gap-4 text-[10px] font-bold text-slate-400 uppercase border-t border-slate-100">
           <div>
-            <div className="h-10 border-b border-slate-200 w-36 mb-1" />
+            <div className="h-10 border-b border-slate-200 w-28 sm:w-36 print:w-36 mb-1" />
             <p>Payer Signature</p>
           </div>
           <div className="text-right">

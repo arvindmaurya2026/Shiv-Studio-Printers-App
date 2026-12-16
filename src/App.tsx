@@ -1,7 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { auth } from './firebase';
-import { Customer, Order, Expense, BusinessSettings, Invoice, StudioPackage, Quotation, PaymentRecord, QuickSale } from './types';
+import {
+  Customer,
+  Order,
+  Expense,
+  BusinessSettings,
+  Invoice,
+  StudioPackage,
+  Quotation,
+  PaymentRecord,
+  QuickSale,
+  ExternalStudio,
+  TransferOrder,
+  TransferOrderPayment,
+  TransferOrderStatusHistory,
+  StaffDesignation,
+  StaffMember,
+  CrewAssignment,
+  StaffPayment,
+  StaffUserLink,
+  TransferServiceItem,
+  TransferOrderEvent,
+  TransferWorkRequirement
+} from './types';
 import { 
   getCustomers, 
   getOrders, 
@@ -12,6 +34,21 @@ import {
   getQuotations,
   getPayments,
   getQuickSales,
+  getExternalStudios,
+  getTransferOrders,
+  getTransferOrderPayments,
+  getTransferOrderStatusHistory,
+  getTransferServiceCatalog,
+  getTransferOrderEvents,
+  getTransferWorkRequirements,
+  getStaffDesignations,
+  getStaffMembers,
+  getCrewAssignments,
+  getStaffPayments,
+  getMyStaffProfile,
+  getMyCrewAssignments,
+  getMyStaffPayments,
+  resolveUserSessionRole,
   checkAndSeedDatabase,
   DEFAULT_SETTINGS
 } from './dbService';
@@ -32,8 +69,11 @@ import PackageManager from './components/PackageManager';
 import QuotationList from './components/QuotationList';
 import PaymentCollection from './components/PaymentCollection';
 import QuickSalePage from './components/QuickSalePage';
+import StudioTransferOrdersPage from './components/StudioTransferOrdersPage';
+import TeamCrewPage from './components/crew/TeamCrewPage';
+import StaffPortalView from './components/crew/StaffPortalView';
 
-import { Camera, Printer, Sparkles, Loader2, ShoppingCart, Wallet } from 'lucide-react';
+import { Camera, Printer, Loader2, ShoppingCart, Wallet, ShieldAlert, LogOut } from 'lucide-react';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -49,7 +89,26 @@ export default function App() {
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [quickSales, setQuickSales] = useState<QuickSale[]>([]);
+  const [externalStudios, setExternalStudios] = useState<ExternalStudio[]>([]);
+  const [transferOrders, setTransferOrders] = useState<TransferOrder[]>([]);
+  const [transferOrderPayments, setTransferOrderPayments] = useState<TransferOrderPayment[]>([]);
+  const [transferOrderStatusHistory, setTransferOrderStatusHistory] = useState<TransferOrderStatusHistory[]>([]);
+  const [transferServiceCatalog, setTransferServiceCatalog] = useState<TransferServiceItem[]>([]);
+  const [transferOrderEvents, setTransferOrderEvents] = useState<TransferOrderEvent[]>([]);
+  const [transferWorkRequirements, setTransferWorkRequirements] = useState<TransferWorkRequirement[]>([]);
+  const [staffDesignations, setStaffDesignations] = useState<StaffDesignation[]>([]);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
+  const [crewAssignments, setCrewAssignments] = useState<CrewAssignment[]>([]);
+  const [staffPayments, setStaffPayments] = useState<StaffPayment[]>([]);
   const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
+
+  // RBAC & Staff Portal States
+  const [sessionRole, setSessionRole] = useState<'admin' | 'staff' | 'unauthorized' | null>(null);
+  const [sessionErrorReason, setSessionErrorReason] = useState<string>('');
+  const [staffLink, setStaffLink] = useState<StaffUserLink | null>(null);
+  const [myStaffProfile, setMyStaffProfile] = useState<StaffMember | null>(null);
+  const [myCrewAssignments, setMyCrewAssignments] = useState<CrewAssignment[]>([]);
+  const [myStaffPayments, setMyStaffPayments] = useState<StaffPayment[]>([]);
 
   // App Navigation States
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -62,11 +121,20 @@ export default function App() {
   const [pendingPackageQuote, setPendingPackageQuote] = useState<{ pkg: StudioPackage; customize: boolean } | null>(null);
   const [ordersSubTab, setOrdersSubTab] = useState<'list' | 'payments'>('list');
   const [pendingPaymentOrder, setPendingPaymentOrder] = useState<Order | null>(null);
+  const [pendingTransferOrderId, setPendingTransferOrderId] = useState<string | null>(null);
 
   // 1. Firebase Authentication Listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      if (!currentUser) {
+        setSessionRole(null);
+        setSessionErrorReason('');
+        setStaffLink(null);
+        setMyStaffProfile(null);
+        setMyCrewAssignments([]);
+        setMyStaffPayments([]);
+      }
       setAuthChecked(true);
     });
     return unsubscribe;
@@ -77,10 +145,39 @@ export default function App() {
     if (!user) return;
     setLoading(true);
     try {
-      // Run automatic seed check (adds sample business if collections are empty)
+      const roleCheck = await resolveUserSessionRole(user);
+
+      if (roleCheck.role === 'unauthorized') {
+        setSessionRole('unauthorized');
+        setSessionErrorReason(
+          roleCheck.reason || 'Your account does not have permission to access Shiv Studio & Printers.'
+        );
+        return;
+      }
+
+      if (roleCheck.role === 'staff' && roleCheck.staffLink) {
+        const link = roleCheck.staffLink;
+        setSessionRole('staff');
+        setStaffLink(link);
+
+        const [profile, ownAssignments, fetchedSettings, ownPays] = await Promise.all([
+          getMyStaffProfile(user.uid),
+          getMyCrewAssignments(link.staffId),
+          getBusinessSettings(),
+          link.canViewOwnPayments ? getMyStaffPayments(link.staffId) : Promise.resolve([])
+        ]);
+
+        setMyStaffProfile(profile);
+        setMyCrewAssignments(ownAssignments);
+        setSettings(fetchedSettings);
+        setMyStaffPayments(ownPays);
+        return;
+      }
+
+      // Admin Session
+      setSessionRole('admin');
       await checkAndSeedDatabase();
 
-      // Parallel data fetching
       const [
         fetchedCustomers,
         fetchedOrders,
@@ -90,7 +187,18 @@ export default function App() {
         fetchedPackages,
         fetchedQuotations,
         fetchedPayments,
-        fetchedQuickSales
+        fetchedQuickSales,
+        fetchedExternalStudios,
+        fetchedTransferOrders,
+        fetchedTransferOrderPayments,
+        fetchedTransferOrderStatusHistory,
+        fetchedTransferServiceCatalog,
+        fetchedTransferOrderEvents,
+        fetchedTransferWorkRequirements,
+        fetchedDesignations,
+        fetchedStaffMembers,
+        fetchedCrewAssignments,
+        fetchedStaffPayments
       ] = await Promise.all([
         getCustomers(),
         getOrders(),
@@ -100,7 +208,18 @@ export default function App() {
         getPackages(),
         getQuotations(),
         getPayments(),
-        getQuickSales()
+        getQuickSales(),
+        getExternalStudios(),
+        getTransferOrders(),
+        getTransferOrderPayments(),
+        getTransferOrderStatusHistory(),
+        getTransferServiceCatalog(),
+        getTransferOrderEvents(),
+        getTransferWorkRequirements(),
+        getStaffDesignations(),
+        getStaffMembers(),
+        getCrewAssignments(),
+        getStaffPayments()
       ]);
 
       setCustomers(fetchedCustomers);
@@ -112,8 +231,22 @@ export default function App() {
       setQuotations(fetchedQuotations);
       setPayments(fetchedPayments);
       setQuickSales(fetchedQuickSales);
-    } catch (e) {
+      setExternalStudios(fetchedExternalStudios);
+      setTransferOrders(fetchedTransferOrders);
+      setTransferOrderPayments(fetchedTransferOrderPayments);
+      setTransferOrderStatusHistory(fetchedTransferOrderStatusHistory);
+      setTransferServiceCatalog(fetchedTransferServiceCatalog);
+      setTransferOrderEvents(fetchedTransferOrderEvents);
+      setTransferWorkRequirements(fetchedTransferWorkRequirements);
+      setStaffDesignations(fetchedDesignations);
+      setStaffMembers(fetchedStaffMembers);
+      setCrewAssignments(fetchedCrewAssignments);
+      setStaffPayments(fetchedStaffPayments);
+    } catch (e: any) {
       console.error('Error fetching data: ', e);
+      if (e?.message && sessionRole === null) {
+        setSessionErrorReason(e.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -139,7 +272,7 @@ export default function App() {
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white font-semibold">
         <div className="text-center space-y-4">
           <Loader2 className="h-10 w-10 text-amber-500 animate-spin mx-auto" />
-          <p className="text-xs uppercase tracking-widest text-slate-400">Verifying Admin Credentials...</p>
+          <p className="text-xs uppercase tracking-widest text-slate-400">Verifying Credentials...</p>
         </div>
       </div>
     );
@@ -170,6 +303,48 @@ export default function App() {
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (sessionRole === 'unauthorized') {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h2 className="text-lg font-black text-white">Access Restricted</h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {sessionErrorReason ||
+              'This account is not authorized for Shiv Studio & Printers. Please contact Studio Admin.'}
+          </p>
+          <p className="text-[11px] text-slate-500 font-mono">{user.email}</p>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionRole === 'staff') {
+    return (
+      <StaffPortalView
+        staffProfile={myStaffProfile}
+        staffNameFallback={staffLink?.staffName || user.displayName || user.email || 'Crew Member'}
+        assignments={myCrewAssignments}
+        ownPayments={myStaffPayments}
+        canViewOwnPayments={Boolean(staffLink?.canViewOwnPayments)}
+        settings={settings}
+        darkMode={darkMode}
+        setDarkMode={setDarkMode}
+        onRefresh={fetchAllData}
+      />
     );
   }
 
@@ -272,7 +447,7 @@ export default function App() {
 
           {/* Sub-navigation inside Orders & Booking */}
           {!showOrderForm && !viewingInvoice && (
-            <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-1.5 rounded-2xl w-fit">
+            <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-1.5 rounded-2xl w-full sm:w-fit max-w-full">
               <button
                 id="orders-subtab-list"
                 type="button"
@@ -280,26 +455,26 @@ export default function App() {
                   setOrdersSubTab('list');
                   setPendingPaymentOrder(null);
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                className={`flex-1 sm:flex-initial min-h-[40px] flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                   ordersSubTab === 'list'
                     ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <ShoppingCart className="h-4 w-4" />
+                <ShoppingCart className="h-4 w-4 shrink-0" />
                 <span>Orders &amp; Bookings</span>
               </button>
               <button
                 id="orders-subtab-payments"
                 type="button"
                 onClick={() => setOrdersSubTab('payments')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                className={`flex-1 sm:flex-initial min-h-[40px] flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                   ordersSubTab === 'payments'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <Wallet className="h-4 w-4" />
+                <Wallet className="h-4 w-4 shrink-0" />
                 <span>Payment Collect</span>
               </button>
             </div>
@@ -343,6 +518,42 @@ export default function App() {
           )}
 
         </div>
+      )}
+
+      {/* 3B. STUDIO TRANSFER ORDERS VIEW */}
+      {activeTab === 'transferOrders' && (
+        <StudioTransferOrdersPage
+          externalStudios={externalStudios}
+          transferOrders={transferOrders}
+          transferOrderPayments={transferOrderPayments}
+          transferOrderStatusHistory={transferOrderStatusHistory}
+          settings={settings}
+          designations={staffDesignations}
+          staffMembers={staffMembers}
+          crewAssignments={crewAssignments}
+          transferServiceCatalog={transferServiceCatalog}
+          transferOrderEvents={transferOrderEvents}
+          transferWorkRequirements={transferWorkRequirements}
+          initialSelectedOrderId={pendingTransferOrderId}
+          onClearInitialOrder={() => setPendingTransferOrderId(null)}
+          onRefresh={fetchAllData}
+        />
+      )}
+
+      {/* 3C. TEAM & CREW MANAGEMENT VIEW */}
+      {activeTab === 'teamCrew' && (
+        <TeamCrewPage
+          designations={staffDesignations}
+          staffMembers={staffMembers}
+          crewAssignments={crewAssignments}
+          staffPayments={staffPayments}
+          transferOrders={transferOrders}
+          onRefresh={fetchAllData}
+          onOpenTransferOrder={(orderDocId) => {
+            setPendingTransferOrderId(orderDocId);
+            setActiveTab('transferOrders');
+          }}
+        />
       )}
 
       {/* 4. INVOICES VIEW */}
@@ -402,6 +613,8 @@ export default function App() {
           customers={customers}
           quickSales={quickSales}
           payments={payments}
+          transferOrders={transferOrders}
+          transferOrderPayments={transferOrderPayments}
         />
       )}
 

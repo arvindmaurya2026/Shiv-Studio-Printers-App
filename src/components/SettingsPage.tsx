@@ -157,16 +157,16 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       
       {/* Settings Form Layout (2/3 width) */}
-      <form onSubmit={handleSave} className="lg:col-span-2 space-y-6">
+      <form onSubmit={handleSave} className="xl:col-span-2 space-y-6 min-w-0">
         
         {/* Title Block */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl transition-colors">
-          <div>
-            <h2 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <SettingsIcon className="h-5.5 w-5.5 text-indigo-500" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 rounded-2xl transition-colors">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+              <SettingsIcon className="h-5.5 w-5.5 text-indigo-500 shrink-0" />
               <span>Business Settings &amp; Customization</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">Customize invoice logos, company details, payment QR codes, and print receipts</p>
@@ -175,7 +175,7 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
             id="settings-save-btn"
             type="submit"
             disabled={loading}
-            className="flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+            className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-xl shadow-xs transition-colors cursor-pointer shrink-0 disabled:opacity-50"
           >
             <Save className="h-4.5 w-4.5" />
             <span>{loading ? 'Saving...' : 'Save Settings'}</span>
@@ -195,7 +195,7 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
         )}
 
         {/* Form Inputs Grid */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 transition-colors space-y-4 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 transition-colors space-y-4 text-xs font-semibold text-slate-700 dark:text-slate-300">
           
           <h3 className="text-xs uppercase font-extrabold tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
             <Building className="h-4.5 w-4.5 text-amber-500" />
@@ -351,7 +351,7 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
           {/* Logo upload */}
           <div className="space-y-3">
             <label className="block text-slate-500 dark:text-slate-400">Company Invoice Logo</label>
-            <div className="flex items-center gap-4 border border-slate-100 dark:border-slate-800 p-3.5 rounded-xl">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 border border-slate-100 dark:border-slate-800 p-3.5 rounded-xl">
               <div className="h-14 w-14 bg-slate-50 dark:bg-slate-850 border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
                 {logoUrl ? (
                   <img src={logoUrl} alt="Logo" className="object-contain max-h-full max-w-full" />
@@ -359,7 +359,7 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
                   <Building className="h-6 w-6 text-slate-300" />
                 )}
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <input
                   id="logo-file-input"
                   type="file"
@@ -369,16 +369,18 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
                 />
                 <button
                   id="trigger-logo-upload"
+                  type="button"
                   onClick={() => document.getElementById('logo-file-input')?.click()}
-                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-1.5 rounded-lg border border-slate-200/40 cursor-pointer"
+                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-2 min-h-[38px] rounded-lg border border-slate-200/40 cursor-pointer"
                 >
                   Choose Logo
                 </button>
                 {logoUrl && (
                   <button
                     id="remove-logo"
+                    type="button"
                     onClick={() => setLogoUrl('')}
-                    className="block text-[10px] text-red-500 hover:underline mt-1 font-bold"
+                    className="block text-[10px] text-red-500 hover:underline mt-1.5 font-bold cursor-pointer"
                   >
                     Remove Logo
                   </button>
@@ -390,7 +392,7 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
           {/* QR Code upload */}
           <div className="space-y-3">
             <label className="block text-slate-500 dark:text-slate-400">Static UPI Payment QR Code</label>
-            <div className="flex items-center gap-4 border border-slate-100 dark:border-slate-800 p-3.5 rounded-xl">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 border border-slate-100 dark:border-slate-800 p-3.5 rounded-xl">
               <div className="h-14 w-14 bg-slate-50 dark:bg-slate-850 border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
                 {qrCodeUrl ? (
                   <img src={qrCodeUrl} alt="Payment QR" className="object-contain max-h-full max-w-full" />
@@ -398,7 +400,7 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
                   <QrCode className="h-6 w-6 text-slate-300" />
                 )}
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <input
                   id="qr-file-input"
                   type="file"
@@ -408,16 +410,18 @@ export default function SettingsPage({ settings, onRefresh }: SettingsPageProps)
                 />
                 <button
                   id="trigger-qr-upload"
+                  type="button"
                   onClick={() => document.getElementById('qr-file-input')?.click()}
-                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-1.5 rounded-lg border border-slate-200/40 cursor-pointer"
+                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-2 min-h-[38px] rounded-lg border border-slate-200/40 cursor-pointer"
                 >
                   Choose QR Image
                 </button>
                 {qrCodeUrl && (
                   <button
                     id="remove-qr"
+                    type="button"
                     onClick={() => setQrCodeUrl('')}
-                    className="block text-[10px] text-red-500 hover:underline mt-1 font-bold"
+                    className="block text-[10px] text-red-500 hover:underline mt-1.5 font-bold cursor-pointer"
                   >
                     Remove QR
                   </button>

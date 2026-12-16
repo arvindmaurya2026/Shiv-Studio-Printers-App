@@ -237,20 +237,20 @@ export default function InstallmentPlanEditor({
 
       {/* Advance / Package Total Breakdown */}
       {planType !== 'none' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 text-[11px]">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 text-[11px] tabular-nums">
+          <div className="min-w-0">
             <span className="text-slate-400 font-bold uppercase text-[9.5px] block">Total Package Amount</span>
             <span className="text-sm font-black text-slate-800 dark:text-white">
               ₹{safeTotal.toLocaleString('en-IN')}
             </span>
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-slate-400 font-bold uppercase text-[9.5px] block">Advance Already Paid</span>
             <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
               ₹{safeAdvance.toLocaleString('en-IN')}
             </span>
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-slate-400 font-bold uppercase text-[9.5px] block">
               {planType === 'custom' && safeAdvance > 0 ? 'Balance to Schedule' : 'Remaining Balance'}
             </span>
@@ -382,7 +382,7 @@ export default function InstallmentPlanEditor({
                   key={inst.id || idx}
                   className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3"
                 >
-                  <div className="md:col-span-5">
+                  <div className="md:col-span-5 min-w-0">
                     <label className="block text-[10px] text-slate-400 mb-1">
                       Installment #{idx + 1} Label ({pct}% of Total)
                     </label>
@@ -391,11 +391,11 @@ export default function InstallmentPlanEditor({
                       placeholder={`Installment ${idx + 1}`}
                       value={inst.label}
                       onChange={(e) => handleCustomRowChange(idx, 'label', e.target.value)}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white font-semibold"
+                      className="w-full min-w-0 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white font-semibold"
                     />
                   </div>
 
-                  <div className="md:col-span-3">
+                  <div className="md:col-span-3 min-w-0">
                     <label className="block text-[10px] text-slate-400 mb-1">
                       Amount (₹) {paid > 0 ? `• Min ₹${paid.toLocaleString('en-IN')}` : ''}
                     </label>
@@ -406,17 +406,17 @@ export default function InstallmentPlanEditor({
                       value={inst.amount === 0 ? '' : inst.amount}
                       placeholder="0"
                       onChange={(e) => handleCustomRowChange(idx, 'amount', Number(e.target.value) || 0)}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white font-black"
+                      className="w-full min-w-0 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white font-black tabular-nums"
                     />
                   </div>
 
-                  <div className="md:col-span-3">
+                  <div className="md:col-span-3 min-w-0">
                     <label className="block text-[10px] text-slate-400 mb-1">Due Date</label>
                     <input
                       type="date"
                       value={inst.dueDate || ''}
                       onChange={(e) => handleCustomRowChange(idx, 'dueDate', e.target.value)}
-                      className="w-full p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white font-semibold"
+                      className="w-full min-w-0 p-2 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-lg text-xs dark:text-white font-semibold"
                     />
                   </div>
 
@@ -426,7 +426,7 @@ export default function InstallmentPlanEditor({
                       onClick={() => handleRemoveCustomRow(idx)}
                       disabled={installments.length <= 1 || paid > 0}
                       title={paid > 0 ? 'Cannot delete row with recorded payments' : 'Remove installment row'}
-                      className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg disabled:opacity-30 cursor-pointer"
+                      className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg disabled:opacity-30 cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

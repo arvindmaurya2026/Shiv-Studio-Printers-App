@@ -269,3 +269,332 @@ export interface QuickSale {
   createdAt: string;
 }
 
+export type TransferOrderStatus =
+  | 'New'
+  | 'Accepted'
+  | 'In Progress'
+  | 'On Hold'
+  | 'Ready'
+  | 'Delivered'
+  | 'Cancelled';
+
+export type TransferPaymentStatus = 'Unpaid' | 'Partially Paid' | 'Paid';
+
+export type TransferOrderPriority = 'Normal' | 'Urgent';
+
+export type TransferPaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Other';
+
+export type TransferWorkCategory =
+  | 'Album Designing'
+  | 'Album Printing'
+  | 'Photo Printing'
+  | 'Photo Frame'
+  | 'LED Frame'
+  | 'Video Editing'
+  | 'Wedding Card Printing'
+  | 'Mug & Sublimation'
+  | 'Other';
+
+export type TransferFileCategory =
+  | 'Customer Photos'
+  | 'Video Files'
+  | 'PSD / CDR / PDF Files'
+  | 'Reference Images'
+  | 'Other Documents';
+
+export interface TransferOrderFileRef {
+  id: string;
+  category: TransferFileCategory;
+  fileName: string;
+  fileType?: string;
+  fileSize?: number;
+  fileUrl?: string;
+  previewDataUrl?: string;
+  notes?: string;
+  addedAt: string;
+}
+
+export interface ExternalStudio {
+  id: string;
+  studioCode: string;
+  studioName: string;
+  contactPerson: string;
+  mobile: string;
+  address: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TransferWorkStatus =
+  | 'Pending'
+  | 'Assigned'
+  | 'In Progress'
+  | 'Completed'
+  | 'Revision Required'
+  | 'Delivered'
+  | 'Cancelled';
+
+export interface TransferServiceItem {
+  id: string;
+  categoryName: string;
+  serviceName: string;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransferOrderEvent {
+  id: string;
+  eventCode: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  studioId: string;
+  studioName: string;
+  eventName: string;
+  eventDate: string;
+  reportingTime?: string;
+  endTime?: string;
+  venue?: string;
+  location?: string;
+  instructions?: string;
+  sortOrder?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransferCrewRoleNeed {
+  id: string;
+  designation: string;
+  count: number;
+}
+
+export interface TransferWorkRequirement {
+  id: string;
+  requirementCode: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  studioId: string;
+  studioName: string;
+  eventId?: string;
+  eventName?: string;
+  workCategory: string;
+  serviceName: string;
+  workDescription?: string;
+  quantity: number;
+  requiredPeople: number;
+  crewRequirements: TransferCrewRoleNeed[];
+  eventDate?: string;
+  reportingTime?: string;
+  startTime?: string;
+  endTime?: string;
+  venue?: string;
+  location?: string;
+  deliveryDeadline?: string;
+  specialInstructions?: string;
+  price?: number;
+  notes?: string;
+  status: TransferWorkStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransferOrder {
+  id: string;
+  transferOrderId: string;
+  studioId: string;
+  studioName: string;
+  contactPerson: string;
+  mobile: string;
+  address: string;
+  studioNotes?: string;
+  orderDate: string;
+  workCategory: string;
+  customWorkCategory?: string;
+  workTitle: string;
+  workDescription: string;
+  quantity: number;
+  deliveryDate: string;
+  priority: TransferOrderPriority;
+  referenceNumber?: string;
+  files: TransferOrderFileRef[];
+  fileNotes?: string;
+  workChargesTotal?: number;
+  discount?: number;
+  isDraft?: boolean;
+  eventsCount?: number;
+  requirementsCount?: number;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  status: TransferOrderStatus;
+  paymentStatus: TransferPaymentStatus;
+  internalNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransferOrderPayment {
+  id: string;
+  receiptNo: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  studioId: string;
+  studioName: string;
+  contactPerson: string;
+  mobile: string;
+  address?: string;
+  workTitle: string;
+  totalOrderAmount: number;
+  previouslyPaid: number;
+  amount: number;
+  remainingBalance: number;
+  paymentMode: TransferPaymentMode;
+  paymentDate: string;
+  paymentReference: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface TransferOrderStatusHistory {
+  id: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  fromStatus: string;
+  toStatus: TransferOrderStatus;
+  note?: string;
+  changedBy?: string;
+  changedAt: string;
+}
+
+export type DesignationCategory =
+  | 'Photography Team'
+  | 'Videography Team'
+  | 'Technical Crew'
+  | 'Editing & Designing Team'
+  | 'Other';
+
+export interface StaffDesignation {
+  id: string;
+  name: string;
+  category: DesignationCategory;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StaffPaymentType = 'Fixed Salary' | 'Per Event' | 'Per Day' | 'Per Work';
+export type StaffStatus = 'Active' | 'Inactive';
+
+export interface StaffMember {
+  id: string;
+  staffCode: string;
+  fullName: string;
+  mobile: string;
+  photoDataUrl?: string;
+  primaryDesignation: string;
+  additionalSkills: string[];
+  status: StaffStatus;
+  joiningDate: string;
+  paymentType: StaffPaymentType;
+  paymentRate?: number;
+  notes?: string;
+  adminRemarks?: string;
+  loginEmail?: string;
+  authUid?: string;
+  canViewOwnPayments?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CrewAssignmentStatus =
+  | 'Assigned'
+  | 'Accepted'
+  | 'In Progress'
+  | 'Completed'
+  | 'Revision Required'
+  | 'Cancelled';
+
+export type CrewChargeType = 'Per Event' | 'Per Day' | 'Per Work' | 'Custom Amount';
+
+export interface CrewAssignment {
+  id: string;
+  assignmentCode: string;
+  transferOrderDocId: string;
+  transferOrderId: string;
+  workRequirementId?: string;
+  eventId?: string;
+  eventName?: string;
+  studioName: string;
+  orderWorkTitle: string;
+  staffId: string;
+  staffCode?: string;
+  staffName: string;
+  staffMobile?: string;
+  designation: string;
+  workType: string;
+  specificTask: string;
+  assignedDate: string;
+  workDate?: string;
+  shift?: string;
+  reportingTime?: string;
+  startTime?: string;
+  endTime?: string;
+  workLocation?: string;
+  deadline?: string;
+  specialInstructions?: string;
+  status: CrewAssignmentStatus;
+  staffRemarks?: string;
+  chargeType?: CrewChargeType;
+  agreedCharge?: number;
+  paidCharge?: number;
+  remainingCharge?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StaffPaymentChargeType =
+  | 'Per Event'
+  | 'Per Day'
+  | 'Per Work'
+  | 'Custom Amount'
+  | 'Fixed Salary';
+
+export type StaffPaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Other';
+
+export interface StaffPayment {
+  id: string;
+  paymentCode: string;
+  staffId: string;
+  staffName: string;
+  assignmentId?: string;
+  assignmentCode?: string;
+  transferOrderDocId?: string;
+  transferOrderId?: string;
+  taskTitle?: string;
+  chargeType: StaffPaymentChargeType;
+  agreedAmount: number;
+  paidAmount: number;
+  remainingBalance: number;
+  paymentDate: string;
+  paymentMode: StaffPaymentMode;
+  paymentReference?: string;
+  notes?: string;
+  syncedExpenseId?: string;
+  createdAt: string;
+}
+
+export interface StaffUserLink {
+  uid: string;
+  staffId: string;
+  email: string;
+  staffName: string;
+  isActive: boolean;
+  canViewOwnPayments: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+

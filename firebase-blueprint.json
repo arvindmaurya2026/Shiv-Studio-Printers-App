@@ -1,0 +1,638 @@
+{
+  "entities": {
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Studio business profile, payment QR details, and terms & conditions.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 500 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 200 },
+        "gstNo": { "type": "string", "maxLength": 50 },
+        "upiId": { "type": "string", "maxLength": 150 },
+        "qrCodeUrl": { "type": "string", "maxLength": 500 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "termsAndConditions": { "type": "string", "maxLength": 5000 },
+        "studioTermsAndConditions": { "type": "string", "maxLength": 5000 },
+        "printingTermsAndConditions": { "type": "string", "maxLength": 5000 }
+      },
+      "required": ["businessName", "mobile"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer directory record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "mobile", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer studio or printing booking order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 50 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 200 },
+        "customerMobile": { "type": "string", "maxLength": 30 },
+        "category": { "type": "string", "enum": ["studio", "printing"] },
+        "serviceType": { "type": "string", "maxLength": 200 },
+        "totalAmount": { "type": "number" },
+        "advancePayment": { "type": "number" },
+        "balancePayment": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Processing", "Ready", "Delivered"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["orderId", "customerId", "customerName", "totalAmount", "status", "createdAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Customer billing invoice.",
+      "type": "object",
+      "properties": {
+        "invoiceNo": { "type": "string", "maxLength": 50 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 50 },
+        "totalAmount": { "type": "number" },
+        "advanceAmount": { "type": "number" },
+        "balanceAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partially Paid"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["invoiceNo", "customerId", "totalAmount", "status", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Studio operating expense entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title", "amount", "category", "date", "createdAt"]
+    },
+    "StudioPackage": {
+      "title": "StudioPackage",
+      "description": "Photography and studio service package.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "category", "price", "status", "createdAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Customer studio quotation.",
+      "type": "object",
+      "properties": {
+        "quotationNo": { "type": "string", "maxLength": 50 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "finalAmount": { "type": "number" },
+        "status": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["quotationNo", "customerId", "finalAmount", "status", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Customer payment receipt.",
+      "type": "object",
+      "properties": {
+        "receiptNo": { "type": "string", "maxLength": 50 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "paymentAmount": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["receiptNo", "customerId", "paymentAmount", "paymentDate", "createdAt"]
+    },
+    "QuickSale": {
+      "title": "QuickSale",
+      "description": "Walk-in direct product sale.",
+      "type": "object",
+      "properties": {
+        "saleId": { "type": "string", "maxLength": 50 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "finalAmount": { "type": "number" },
+        "saleDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["saleId", "productName", "finalAmount", "saleDate", "createdAt"]
+    },
+    "ExternalStudio": {
+      "title": "ExternalStudio",
+      "description": "External photography studio, printing shop, or business sending transfer work orders.",
+      "type": "object",
+      "properties": {
+        "studioCode": { "type": "string", "maxLength": 40 },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "contactPerson": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["studioCode", "studioName", "contactPerson", "mobile", "address", "createdAt", "updatedAt"]
+    },
+    "TransferOrder": {
+      "title": "TransferOrder",
+      "description": "Work order received from an external studio or printing business.",
+      "type": "object",
+      "properties": {
+        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "studioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "contactPerson": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 500 },
+        "studioNotes": { "type": "string", "maxLength": 1000 },
+        "orderDate": { "type": "string", "maxLength": 32 },
+        "workCategory": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customWorkCategory": { "type": "string", "maxLength": 120 },
+        "workTitle": { "type": "string", "maxLength": 200 },
+        "workDescription": { "type": "string", "maxLength": 3000 },
+        "quantity": { "type": "number" },
+        "deliveryDate": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["Normal", "Urgent"] },
+        "referenceNumber": { "type": "string", "maxLength": 100 },
+        "files": { "type": "array" },
+        "fileNotes": { "type": "string", "maxLength": 1000 },
+        "workChargesTotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "isDraft": { "type": "boolean" },
+        "eventsCount": { "type": "number" },
+        "requirementsCount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["New", "Accepted", "In Progress", "On Hold", "Ready", "Delivered", "Cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Partially Paid", "Paid"] },
+        "internalNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "transferOrderId",
+        "studioId",
+        "studioName",
+        "orderDate",
+        "workCategory",
+        "workTitle",
+        "quantity",
+        "deliveryDate",
+        "priority",
+        "files",
+        "totalAmount",
+        "paidAmount",
+        "remainingAmount",
+        "status",
+        "paymentStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransferOrderPayment": {
+      "title": "TransferOrderPayment",
+      "description": "Payment receipt recorded against a Studio Transfer Order.",
+      "type": "object",
+      "properties": {
+        "receiptNo": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "transferOrderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "studioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "contactPerson": { "type": "string", "maxLength": 150 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 500 },
+        "workTitle": { "type": "string", "maxLength": 200 },
+        "totalOrderAmount": { "type": "number" },
+        "previouslyPaid": { "type": "number" },
+        "amount": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Other"] },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "receiptNo",
+        "transferOrderDocId",
+        "transferOrderId",
+        "studioId",
+        "studioName",
+        "totalOrderAmount",
+        "previouslyPaid",
+        "amount",
+        "remainingBalance",
+        "paymentMode",
+        "paymentDate",
+        "createdAt"
+      ]
+    },
+    "TransferOrderStatusHistory": {
+      "title": "TransferOrderStatusHistory",
+      "description": "Audit log of status changes on a Studio Transfer Order.",
+      "type": "object",
+      "properties": {
+        "transferOrderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "fromStatus": { "type": "string", "maxLength": 40 },
+        "toStatus": { "type": "string", "enum": ["New", "Accepted", "In Progress", "On Hold", "Ready", "Delivered", "Cancelled"] },
+        "note": { "type": "string", "maxLength": 500 },
+        "changedBy": { "type": "string", "maxLength": 200 },
+        "changedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["transferOrderDocId", "transferOrderId", "fromStatus", "toStatus", "changedAt"]
+    },
+    "TransferServiceItem": {
+      "title": "TransferServiceItem",
+      "description": "Predefined or custom photography, videography, crew, editing, and printing service category entry.",
+      "type": "object",
+      "properties": {
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["categoryName", "serviceName", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "TransferOrderEvent": {
+      "title": "TransferOrderEvent",
+      "description": "Event or wedding function date linked to a Studio Transfer Order.",
+      "type": "object",
+      "properties": {
+        "eventCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "transferOrderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "studioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "eventName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "eventDate": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "reportingTime": { "type": "string", "maxLength": 30 },
+        "endTime": { "type": "string", "maxLength": 30 },
+        "venue": { "type": "string", "maxLength": 250 },
+        "location": { "type": "string", "maxLength": 300 },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["eventCode", "transferOrderDocId", "transferOrderId", "studioId", "studioName", "eventName", "eventDate", "createdAt", "updatedAt"]
+    },
+    "TransferWorkRequirement": {
+      "title": "TransferWorkRequirement",
+      "description": "Individual photography, videography, crew, editing, or printing work requirement inside a Transfer Order.",
+      "type": "object",
+      "properties": {
+        "requirementCode": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "transferOrderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "studioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventName": { "type": "string", "maxLength": 160 },
+        "workCategory": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "workDescription": { "type": "string", "maxLength": 2000 },
+        "quantity": { "type": "number" },
+        "requiredPeople": { "type": "number" },
+        "crewRequirements": { "type": "array" },
+        "eventDate": { "type": "string", "maxLength": 32 },
+        "reportingTime": { "type": "string", "maxLength": 30 },
+        "startTime": { "type": "string", "maxLength": 30 },
+        "endTime": { "type": "string", "maxLength": 30 },
+        "venue": { "type": "string", "maxLength": 250 },
+        "location": { "type": "string", "maxLength": 300 },
+        "deliveryDeadline": { "type": "string", "maxLength": 32 },
+        "specialInstructions": { "type": "string", "maxLength": 1000 },
+        "price": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Assigned", "In Progress", "Completed", "Revision Required", "Delivered", "Cancelled"]
+        },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "requirementCode",
+        "transferOrderDocId",
+        "transferOrderId",
+        "studioId",
+        "studioName",
+        "workCategory",
+        "serviceName",
+        "quantity",
+        "requiredPeople",
+        "crewRequirements",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffDesignation": {
+      "title": "StaffDesignation",
+      "description": "Predefined or custom studio crew designation/role.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": ["Photography Team", "Videography Team", "Technical Crew", "Editing & Designing Team", "Other"]
+        },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "category", "isDefault", "isActive", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Photography, videography, technical, editing, or studio crew member profile.",
+      "type": "object",
+      "properties": {
+        "staffCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mobile": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "photoDataUrl": { "type": "string", "maxLength": 200000 },
+        "primaryDesignation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "additionalSkills": { "type": "array" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "joiningDate": { "type": "string", "maxLength": 32 },
+        "paymentType": { "type": "string", "enum": ["Fixed Salary", "Per Event", "Per Day", "Per Work"] },
+        "paymentRate": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "adminRemarks": { "type": "string", "maxLength": 1500 },
+        "loginEmail": { "type": "string", "maxLength": 200 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "canViewOwnPayments": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "staffCode",
+        "fullName",
+        "mobile",
+        "primaryDesignation",
+        "additionalSkills",
+        "status",
+        "joiningDate",
+        "paymentType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffUserLink": {
+      "title": "StaffUserLink",
+      "description": "RBAC mapping linking a Firebase Auth UID to a StaffMember record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "canViewOwnPayments": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "staffId", "email", "staffName", "isActive", "canViewOwnPayments", "createdAt", "updatedAt"]
+    },
+    "StaffEmailInvite": {
+      "title": "StaffEmailInvite",
+      "description": "Trusted invite mapping verified staff login email to StaffMember ID.",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "canViewOwnPayments": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["staffId", "email", "staffName", "isActive", "canViewOwnPayments", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicitly authorized studio Admin UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "CrewAssignment": {
+      "title": "CrewAssignment",
+      "description": "Individual crew responsibility/task assignment linked to a Studio Transfer Order and StaffMember.",
+      "type": "object",
+      "properties": {
+        "assignmentCode": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "transferOrderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "workRequirementId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventName": { "type": "string", "maxLength": 160 },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "orderWorkTitle": { "type": "string", "maxLength": 200 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "staffMobile": { "type": "string", "maxLength": 30 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "workType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specificTask": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "assignedDate": { "type": "string", "maxLength": 32 },
+        "workDate": { "type": "string", "maxLength": 32 },
+        "shift": { "type": "string", "maxLength": 60 },
+        "reportingTime": { "type": "string", "maxLength": 30 },
+        "startTime": { "type": "string", "maxLength": 30 },
+        "endTime": { "type": "string", "maxLength": 30 },
+        "workLocation": { "type": "string", "maxLength": 300 },
+        "deadline": { "type": "string", "maxLength": 32 },
+        "specialInstructions": { "type": "string", "maxLength": 1000 },
+        "status": {
+          "type": "string",
+          "enum": ["Assigned", "Accepted", "In Progress", "Completed", "Revision Required", "Cancelled"]
+        },
+        "staffRemarks": { "type": "string", "maxLength": 1000 },
+        "chargeType": { "type": "string", "enum": ["Per Event", "Per Day", "Per Work", "Custom Amount"] },
+        "agreedCharge": { "type": "number" },
+        "paidCharge": { "type": "number" },
+        "remainingCharge": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "assignmentCode",
+        "transferOrderDocId",
+        "transferOrderId",
+        "studioName",
+        "orderWorkTitle",
+        "staffId",
+        "staffName",
+        "designation",
+        "workType",
+        "specificTask",
+        "assignedDate",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffPayment": {
+      "title": "StaffPayment",
+      "description": "Crew work charge & payout record kept separate from customer collections and transfer revenue.",
+      "type": "object",
+      "properties": {
+        "paymentCode": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "assignmentId": { "type": "string", "maxLength": 128 },
+        "assignmentCode": { "type": "string", "maxLength": 50 },
+        "transferOrderDocId": { "type": "string", "maxLength": 128 },
+        "transferOrderId": { "type": "string", "maxLength": 50 },
+        "taskTitle": { "type": "string", "maxLength": 300 },
+        "chargeType": {
+          "type": "string",
+          "enum": ["Per Event", "Per Day", "Per Work", "Custom Amount", "Fixed Salary"]
+        },
+        "agreedAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Other"] },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "syncedExpenseId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "paymentCode",
+        "staffId",
+        "staffName",
+        "chargeType",
+        "agreedAmount",
+        "paidAmount",
+        "remainingBalance",
+        "paymentDate",
+        "paymentMode",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Global studio settings."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer CRM records."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer studio & printing bookings."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Customer invoices."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Shop overhead expenses."
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/StudioPackage" },
+      "description": "Studio & photography packages."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Client quotations."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Customer invoice & booking payment receipts."
+    },
+    "/quickSales/{saleId}": {
+      "schema": { "$ref": "#/entities/QuickSale" },
+      "description": "Walk-in quick sales."
+    },
+    "/externalStudios/{studioId}": {
+      "schema": { "$ref": "#/entities/ExternalStudio" },
+      "description": "External studios and partner businesses directory."
+    },
+    "/transferOrders/{orderDocId}": {
+      "schema": { "$ref": "#/entities/TransferOrder" },
+      "description": "External studio transfer work orders."
+    },
+    "/transferOrderPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/TransferOrderPayment" },
+      "description": "Payments and receipts recorded against studio transfer orders."
+    },
+    "/transferOrderStatusHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/TransferOrderStatusHistory" },
+      "description": "Timestamped status history entries for studio transfer orders."
+    },
+    "/staffDesignations/{designationId}": {
+      "schema": { "$ref": "#/entities/StaffDesignation" },
+      "description": "Predefined and custom photography/videography/crew designations."
+    },
+    "/staffMembers/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Team & production crew member profiles."
+    },
+    "/staffUsers/{uid}": {
+      "schema": { "$ref": "#/entities/StaffUserLink" },
+      "description": "Auth UID to StaffMember RBAC mapping."
+    },
+    "/staffEmailInvites/{email}": {
+      "schema": { "$ref": "#/entities/StaffEmailInvite" },
+      "description": "Verified staff email invites."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin users."
+    },
+    "/crewAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/CrewAssignment" },
+      "description": "Individual crew assignments linked to Studio Transfer Orders."
+    },
+    "/staffPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/StaffPayment" },
+      "description": "Staff payments and work charge records."
+    },
+    "/transferServiceCatalog/{serviceId}": {
+      "schema": { "$ref": "#/entities/TransferServiceItem" },
+      "description": "Transfer order predefined and custom work categories and services."
+    },
+    "/transferOrderEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/TransferOrderEvent" },
+      "description": "Multi-date events/functions inside a Studio Transfer Order."
+    },
+    "/transferWorkRequirements/{requirementId}": {
+      "schema": { "$ref": "#/entities/TransferWorkRequirement" },
+      "description": "Individual service & crew work requirements inside a Studio Transfer Order."
+    }
+  }
+}

@@ -121,28 +121,29 @@ export default function CustomerList({
   const hasDrawerOpen = Boolean(isAdding || editingCustomer || selectedCustomer);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
       
       {/* Customers Table List */}
-      <div className={`${hasDrawerOpen ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-4`}>
+      <div className={`${hasDrawerOpen ? 'xl:col-span-2' : 'xl:col-span-3'} min-w-0 space-y-4`}>
         
         {/* Title and Add Section */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
-          <div>
-            <h2 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Users className="h-5 w-5 text-amber-500" />
-              <span>Customer Registry (CRM)</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-4 rounded-2xl">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+              <Users className="h-5 w-5 text-amber-500 shrink-0" />
+              <span className="truncate">Customer Registry (CRM)</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">Total Customers: {customers.length}</p>
           </div>
           <button
             id="add-customer-btn"
+            type="button"
             onClick={() => {
               setIsAdding(true);
               setEditingCustomer(null);
               setSelectedCustomer(null);
             }}
-            className="flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+            className="w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer shrink-0"
           >
             <Plus className="h-4 w-4" />
             <span>Add New Customer</span>
@@ -160,13 +161,89 @@ export default function CustomerList({
             placeholder="Search by name, mobile, or address..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500 dark:focus:ring-indigo-500 text-slate-800 dark:text-white transition-all"
+            className="w-full pl-10 pr-4 py-2.5 min-h-[42px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-amber-500 dark:focus:ring-indigo-500 text-slate-800 dark:text-white transition-all"
           />
         </div>
 
-        {/* Customer Table Container */}
+        {/* Customer Table / Mobile Cards Container */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs transition-colors">
-          <div className="overflow-x-auto">
+          {/* Mobile Cards View */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredCustomers.length === 0 ? (
+              <div className="text-center py-8 px-4 text-xs text-slate-400">
+                No customer records found matching your search.
+              </div>
+            ) : (
+              filteredCustomers.map((cust) => {
+                const custOrders = getCustomerOrders(cust.id);
+                return (
+                  <div
+                    key={cust.id}
+                    onClick={() => {
+                      setSelectedCustomer(cust);
+                      setIsAdding(false);
+                      setEditingCustomer(null);
+                    }}
+                    className={`p-4 space-y-2.5 cursor-pointer transition-colors ${
+                      selectedCustomer?.id === cust.id ? 'bg-amber-50/40 dark:bg-indigo-950/20' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/20'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-extrabold text-sm text-slate-800 dark:text-white truncate">{cust.name}</p>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">
+                          <Phone className="h-3 w-3 text-amber-500 shrink-0" />
+                          <span className="tabular-nums">{cust.mobile}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          id={`mobile-edit-cust-${cust.id}`}
+                          type="button"
+                          onClick={() => {
+                            setEditingCustomer(cust);
+                            setIsAdding(false);
+                            setSelectedCustomer(null);
+                          }}
+                          className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 rounded-lg border border-slate-200/60 dark:border-slate-700 cursor-pointer"
+                          title="Edit details"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          id={`mobile-delete-cust-${cust.id}`}
+                          type="button"
+                          onClick={() => handleDelete(cust.id, cust.name)}
+                          className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-red-50 hover:bg-red-100 dark:bg-red-950/20 text-red-500 rounded-lg border border-red-200/30 cursor-pointer"
+                          title="Delete customer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {cust.address && (
+                      <div className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <span className="line-clamp-2">{cust.address}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                      <span>Registered {new Date(cust.createdAt).toLocaleDateString('en-IN')}</span>
+                      <span className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold px-2.5 py-0.5 rounded-full">
+                        <History className="h-3 w-3 text-slate-400" />
+                        {custOrders.length} Orders
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop & Tablet Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider bg-slate-50/50 dark:bg-slate-900/50">
@@ -259,9 +336,9 @@ export default function CustomerList({
         </div>
       </div>
 
-      {/* Adding, Editing, or History Drawer Panel (1/3 width) */}
+      {/* Adding, Editing, or History Drawer Panel (1/3 width on desktop, stacked first on mobile/tablet) */}
       {hasDrawerOpen && (
-      <div className="space-y-4">
+      <div className="space-y-4 order-first xl:order-last min-w-0">
         
         {/* ADD CUSTOMER PANEL */}
         {isAdding && (

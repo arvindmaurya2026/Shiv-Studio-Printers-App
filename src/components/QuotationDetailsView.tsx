@@ -408,20 +408,20 @@ export default function QuotationDetailsView({
   return (
     <div className="space-y-6">
       {/* Top Header & Action Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 space-y-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-amber-600 dark:text-slate-400 dark:hover:text-indigo-400 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-amber-600 dark:text-slate-400 dark:hover:text-indigo-400 cursor-pointer min-h-[32px]"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Quotations</span>
             </button>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 {quotation.customerName}
               </h2>
               <span className="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
@@ -576,7 +576,7 @@ export default function QuotationDetailsView({
               </span>
             </div>
           ) : (
-            <div className="px-2 sm:px-6 pb-1">
+            <div className="px-0 sm:px-6 pb-1">
               <div className="flex items-start justify-between w-full">
                 {JOURNEY_STEPS.map((step, index) => {
                   const isCompleted = activeStepIndex >= index;
@@ -585,7 +585,7 @@ export default function QuotationDetailsView({
                   const canClick = !quotation.linkedOrderId && step !== 'Booked';
 
                   return (
-                    <div key={step} className="flex-1 flex flex-col items-center relative">
+                    <div key={step} className="flex-1 flex flex-col items-center relative min-w-0">
                       {/* Left half connector */}
                       {index > 0 && (
                         <div
@@ -626,7 +626,7 @@ export default function QuotationDetailsView({
                       </button>
 
                       <span
-                        className={`mt-2 text-[11px] sm:text-xs font-extrabold text-center ${
+                        className={`mt-2 text-[10px] sm:text-xs font-extrabold text-center truncate max-w-full px-0.5 ${
                           isCompleted
                             ? 'text-emerald-700 dark:text-emerald-400'
                             : 'text-slate-400 dark:text-slate-500'
@@ -644,12 +644,12 @@ export default function QuotationDetailsView({
       </div>
 
       {/* Financial Summary & Validity Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 tabular-nums">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1 min-w-0">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
             Total Quoted Amount
           </span>
-          <p className="text-2xl font-black text-slate-900 dark:text-white">
+          <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white truncate">
             ₹{totalAmount.toLocaleString('en-IN')}
           </p>
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
@@ -659,11 +659,11 @@ export default function QuotationDetailsView({
           </span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1 min-w-0">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
             Paid Amount
           </span>
-          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+          <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
             ₹{paidAmount.toLocaleString('en-IN')}
           </p>
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
@@ -675,11 +675,11 @@ export default function QuotationDetailsView({
           </span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1 min-w-0">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
             Due Amount
           </span>
-          <p className="text-2xl font-black text-amber-600 dark:text-amber-400">
+          <p className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 truncate">
             ₹{dueAmount.toLocaleString('en-IN')}
           </p>
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
@@ -687,7 +687,7 @@ export default function QuotationDetailsView({
           </span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-1 min-w-0">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
             Quotation Validity
           </span>
@@ -714,11 +714,11 @@ export default function QuotationDetailsView({
       </div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Left 2 Columns */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="xl:col-span-2 space-y-6 min-w-0">
           {/* Event Schedule */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-amber-500" />
@@ -1127,9 +1127,9 @@ export default function QuotationDetailsView({
         </div>
 
         {/* Right Column: Pricing Breakdown, Event Expenses, Terms & Notes */}
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           {/* Pricing Breakdown & Grand Total */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 space-y-3 text-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-3 text-xs tabular-nums">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
               <FileCheck2 className="h-4 w-4 text-amber-500" />
               <span>Pricing Breakdown</span>

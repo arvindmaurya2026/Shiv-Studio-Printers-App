@@ -166,21 +166,30 @@ export default function QuotationPrintView({
   return (
     <div id="quotation-view-overlay" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl transition-colors max-w-4xl mx-auto">
       {/* Control Bar */}
-      <div className="bg-slate-100 dark:bg-slate-800 px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex items-center gap-2">
-          <FileCheck2 className="h-5 w-5 text-amber-500" />
-          <span className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">
-            {previewLabel || 'A4 Professional Quotation'} ({quotation.quotationNo} • v{quotation.version || 1})
-          </span>
+      <div className="bg-slate-100 dark:bg-slate-800 px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 print:hidden">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileCheck2 className="h-5 w-5 text-amber-500 shrink-0" />
+            <span className="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-white uppercase tracking-wider truncate">
+              {previewLabel || 'A4 Professional Quotation'} ({quotation.quotationNo} • v{quotation.version || 1})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="sm:hidden p-2 min-h-[38px] min-w-[38px] flex items-center justify-center bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handlePrint}
-            className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 min-h-[38px] bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4 shrink-0" />
             <span>Print</span>
           </button>
 
@@ -188,25 +197,25 @@ export default function QuotationPrintView({
             type="button"
             onClick={handleDownloadPDF}
             disabled={isDownloading}
-            className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 min-h-[38px] bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>{isDownloading ? 'Generating PDF...' : 'Download PDF'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleWhatsAppShare}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 min-h-[38px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            <Share2 className="h-4 w-4" />
+            <Share2 className="h-4 w-4 shrink-0" />
             <span>WhatsApp Share</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="hidden sm:flex items-center justify-center p-2 min-h-[38px] min-w-[38px] bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 rounded-xl text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
           >
             <X className="h-4.5 w-4.5" />
           </button>
@@ -214,9 +223,9 @@ export default function QuotationPrintView({
       </div>
 
       {/* Printable A4 Container */}
-      <div id="print-quotation-a4" className="print-invoice-target p-8 bg-white text-slate-800 print:p-0 print:text-black">
+      <div id="print-quotation-a4" className="print-invoice-target p-4 sm:p-8 bg-white text-slate-800 print:p-0 print:text-black">
         {/* Studio Header */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 pb-6 border-b-2 border-slate-200">
+        <div className="flex flex-col md:flex-row print:flex-row md:items-start print:items-start justify-between gap-5 sm:gap-6 pb-6 border-b-2 border-slate-200">
           <div className="space-y-3 flex-1">
             <div className="flex items-center gap-3">
               {settings.logoUrl ? (
@@ -339,8 +348,8 @@ export default function QuotationPrintView({
         )}
 
         {/* Line Items Table */}
-        <div className="py-5">
-          <table className="w-full text-left border-collapse text-xs font-semibold">
+        <div className="py-5 overflow-x-auto print:overflow-visible">
+          <table className="w-full min-w-[500px] sm:min-w-0 text-left border-collapse text-xs font-semibold tabular-nums">
             <thead>
               <tr className="border-b-2 border-slate-200 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 <th className="py-2.5 w-10">Sl.</th>
@@ -402,9 +411,9 @@ export default function QuotationPrintView({
           {quotation.paymentPlan && quotation.paymentPlan.length > 0 && (
             <div className="mt-4 p-3.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs">
               <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Payment Installment Schedule</p>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 tabular-nums">
                 {quotation.paymentPlan.map((inst, idx) => (
-                  <div key={inst.id || idx} className="flex justify-between text-[11px] font-semibold text-slate-700">
+                  <div key={inst.id || idx} className="flex flex-wrap justify-between gap-2 text-[11px] font-semibold text-slate-700">
                     <span>
                       {idx + 1}. {inst.label}
                       {typeof inst.percentage === 'number' && !inst.label.includes(`${inst.percentage}%`)
@@ -412,7 +421,7 @@ export default function QuotationPrintView({
                         : ''}
                       {inst.dueDate ? ` (Due: ${inst.dueDate})` : ''}
                     </span>
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-slate-900 shrink-0">
                       ₹{Number(inst.amount || 0).toLocaleString('en-IN')}
                       {inst.status && inst.status !== 'Pending' ? ` [${inst.status}]` : ''}
                     </span>
@@ -440,37 +449,37 @@ export default function QuotationPrintView({
             </div>
           </div>
 
-          <div className="space-y-2 text-xs font-semibold text-slate-600">
-            <div className="flex justify-between border-b border-slate-100 pb-1.5">
+          <div className="space-y-2 text-xs font-semibold text-slate-600 tabular-nums">
+            <div className="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
               <span>Subtotal</span>
-              <span className="text-slate-800 font-bold">₹{quotation.subtotal.toLocaleString('en-IN')}</span>
+              <span className="text-slate-800 font-bold shrink-0">₹{quotation.subtotal.toLocaleString('en-IN')}</span>
             </div>
 
             {quotation.discount > 0 && (
-              <div className="flex justify-between border-b border-slate-100 pb-1.5 text-emerald-600">
+              <div className="flex justify-between gap-2 border-b border-slate-100 pb-1.5 text-emerald-600">
                 <span>Discount</span>
-                <span className="font-bold">- ₹{quotation.discount.toLocaleString('en-IN')}</span>
+                <span className="font-bold shrink-0">- ₹{quotation.discount.toLocaleString('en-IN')}</span>
               </div>
             )}
 
-            <div className="flex justify-between border-b-2 border-slate-200 py-2 text-sm font-black text-slate-800">
+            <div className="flex justify-between gap-2 border-b-2 border-slate-200 py-2 text-sm font-black text-slate-800">
               <span className="uppercase">Final Quoted Amount</span>
-              <span className="text-indigo-700 text-base">₹{quotation.finalAmount.toLocaleString('en-IN')}</span>
+              <span className="text-indigo-700 text-base shrink-0">₹{quotation.finalAmount.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between border-b border-slate-100 pb-1.5 pt-1">
+            <div className="flex justify-between gap-2 border-b border-slate-100 pb-1.5 pt-1">
               <span>Advance Amount (On Booking)</span>
-              <span className="text-emerald-600 font-bold">₹{quotation.advanceAmount.toLocaleString('en-IN')}</span>
+              <span className="text-emerald-600 font-bold shrink-0">₹{quotation.advanceAmount.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="flex justify-between py-1.5 text-sm font-black text-slate-800">
+            <div className="flex justify-between gap-2 py-1.5 text-sm font-black text-slate-800">
               <span>Remaining Balance</span>
-              <span className="text-amber-600">₹{quotation.remainingBalance.toLocaleString('en-IN')}</span>
+              <span className="text-amber-600 shrink-0">₹{quotation.remainingBalance.toLocaleString('en-IN')}</span>
             </div>
 
-            <div className="pt-8 text-center flex justify-between items-end text-[10px] font-bold text-slate-400 uppercase">
+            <div className="pt-8 text-center flex flex-wrap print:flex-nowrap justify-between items-end gap-4 text-[10px] font-bold text-slate-400 uppercase">
               <div>
-                <div className="h-10 border-b border-slate-200 w-36 mb-1" />
+                <div className="h-10 border-b border-slate-200 w-28 sm:w-36 print:w-36 mb-1" />
                 <p>Customer Acceptance</p>
               </div>
               <div className="text-right">

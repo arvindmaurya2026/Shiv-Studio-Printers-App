@@ -1,8 +1,687 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(id) {
+      return id is string && id.size() >= 3 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_.@+\\-]+$');
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNum(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 0);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // --- RBAC Role Helpers ---
+    function isStaffUser() {
+      return isSignedIn() && exists(/databases/$(database)/documents/staffUsers/$(request.auth.uid));
+    }
+
+    function myStaffLink() {
+      return get(/databases/$(database)/documents/staffUsers/$(request.auth.uid)).data;
+    }
+
+    function isActiveStaff() {
+      return isStaffUser() && myStaffLink().isActive == true;
+    }
+
+    function myStaffId() {
+      return myStaffLink().staffId;
+    }
+
+    function staffCanViewOwnPayments() {
+      return isActiveStaff() && myStaffLink().canViewOwnPayments == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && !isStaffUser() && (
+        (request.auth.token.email == 'arvindeducation28@gmail.com' && request.auth.token.email_verified == true) ||
+        request.auth.token.email == 'admin@shivstudio.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Transfer Orders Validators ---
+    function isValidTransferStatus(val) {
+      return val in ['New', 'Accepted', 'In Progress', 'On Hold', 'Ready', 'Delivered', 'Cancelled'];
+    }
+
+    function isValidTransferPaymentStatus(val) {
+      return val in ['Unpaid', 'Partially Paid', 'Paid'];
+    }
+
+    function isValidTransferPriority(val) {
+      return val in ['Normal', 'Urgent'];
+    }
+
+    function isValidTransferPaymentMode(val) {
+      return val in ['Cash', 'UPI', 'Bank Transfer', 'Other'];
+    }
+
+    function isValidExternalStudio(data) {
+      return data.keys().hasAll([
+          'studioCode', 'studioName', 'contactPerson', 'mobile', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studioCode', 'studioName', 'contactPerson', 'mobile', 'address', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studioCode is string && data.studioCode.size() >= 1 && data.studioCode.size() <= 40 &&
+        data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        data.contactPerson is string && data.contactPerson.size() <= 150 &&
+        data.mobile is string && data.mobile.size() <= 30 &&
+        data.address is string && data.address.size() <= 500 &&
+        isOptStr(data, 'notes', 1000) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTransferOrder(data) {
+      return data.keys().hasAll([
+          'transferOrderId', 'studioId', 'studioName', 'orderDate', 'workCategory',
+          'workTitle', 'quantity', 'deliveryDate', 'priority', 'files',
+          'totalAmount', 'paidAmount', 'remainingAmount', 'status', 'paymentStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'transferOrderId', 'studioId', 'studioName', 'contactPerson', 'mobile', 'address', 'studioNotes',
+          'orderDate', 'workCategory', 'customWorkCategory', 'workTitle', 'workDescription',
+          'quantity', 'deliveryDate', 'priority', 'referenceNumber',
+          'files', 'fileNotes', 'workChargesTotal', 'discount', 'isDraft', 'eventsCount', 'requirementsCount',
+          'totalAmount', 'paidAmount', 'remainingAmount',
+          'status', 'paymentStatus', 'internalNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        isValidId(data.studioId) &&
+        data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        isOptStr(data, 'contactPerson', 150) &&
+        isOptStr(data, 'mobile', 30) &&
+        isOptStr(data, 'address', 500) &&
+        isOptStr(data, 'studioNotes', 1000) &&
+        data.orderDate is string && data.orderDate.size() >= 1 && data.orderDate.size() <= 32 &&
+        data.workCategory is string && data.workCategory.size() >= 1 && data.workCategory.size() <= 120 &&
+        isOptStr(data, 'customWorkCategory', 120) &&
+        data.workTitle is string && data.workTitle.size() >= 1 && data.workTitle.size() <= 200 &&
+        isOptStr(data, 'workDescription', 3000) &&
+        data.quantity is number && data.quantity >= 1 &&
+        data.deliveryDate is string && data.deliveryDate.size() >= 1 && data.deliveryDate.size() <= 32 &&
+        isValidTransferPriority(data.priority) &&
+        isOptStr(data, 'referenceNumber', 100) &&
+        data.files is list && data.files.size() <= 30 &&
+        (data.files.size() == 0 || data.files[0] is map) &&
+        isOptStr(data, 'fileNotes', 1000) &&
+        isOptNum(data, 'workChargesTotal') &&
+        isOptNum(data, 'discount') &&
+        isOptBool(data, 'isDraft') &&
+        isOptNum(data, 'eventsCount') &&
+        isOptNum(data, 'requirementsCount') &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        data.paidAmount is number && data.paidAmount >= 0 &&
+        data.remainingAmount is number && data.remainingAmount >= 0 &&
+        isValidTransferStatus(data.status) &&
+        isValidTransferPaymentStatus(data.paymentStatus) &&
+        isOptStr(data, 'internalNotes', 2000) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTransferPayment(data) {
+      return data.keys().hasAll([
+          'receiptNo', 'transferOrderDocId', 'transferOrderId', 'studioId', 'studioName',
+          'totalOrderAmount', 'previouslyPaid', 'amount', 'remainingBalance',
+          'paymentMode', 'paymentDate', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'receiptNo', 'transferOrderDocId', 'transferOrderId', 'studioId', 'studioName',
+          'contactPerson', 'mobile', 'address', 'workTitle',
+          'totalOrderAmount', 'previouslyPaid', 'amount', 'remainingBalance',
+          'paymentMode', 'paymentDate', 'paymentReference', 'notes', 'createdAt'
+        ]) &&
+        data.receiptNo is string && data.receiptNo.size() >= 3 && data.receiptNo.size() <= 50 &&
+        isValidId(data.transferOrderDocId) &&
+        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        isValidId(data.studioId) &&
+        data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        isOptStr(data, 'contactPerson', 150) &&
+        isOptStr(data, 'mobile', 30) &&
+        isOptStr(data, 'address', 500) &&
+        isOptStr(data, 'workTitle', 200) &&
+        data.totalOrderAmount is number && data.totalOrderAmount >= 0 &&
+        data.previouslyPaid is number && data.previouslyPaid >= 0 &&
+        data.amount is number && data.amount > 0 &&
+        data.remainingBalance is number && data.remainingBalance >= 0 &&
+        isValidTransferPaymentMode(data.paymentMode) &&
+        data.paymentDate is string && data.paymentDate.size() >= 1 && data.paymentDate.size() <= 32 &&
+        isOptStr(data, 'paymentReference', 120) &&
+        isOptStr(data, 'notes', 1000) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidTransferStatusHistory(data) {
+      return data.keys().hasAll([
+          'transferOrderDocId', 'transferOrderId', 'fromStatus', 'toStatus', 'changedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'transferOrderDocId', 'transferOrderId', 'fromStatus', 'toStatus', 'note', 'changedBy', 'changedAt'
+        ]) &&
+        isValidId(data.transferOrderDocId) &&
+        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        data.fromStatus is string && data.fromStatus.size() >= 1 && data.fromStatus.size() <= 40 &&
+        isValidTransferStatus(data.toStatus) &&
+        isOptStr(data, 'note', 500) &&
+        isOptStr(data, 'changedBy', 200) &&
+        data.changedAt is string && data.changedAt.size() >= 1 && data.changedAt.size() <= 64;
+    }
+
+    function isValidTransferServiceItem(data) {
+      return data.keys().hasAll(['categoryName', 'serviceName', 'isDefault', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['categoryName', 'serviceName', 'isDefault', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 120 &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 150 &&
+        data.isDefault is bool &&
+        data.isActive is bool &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTransferOrderEvent(data) {
+      return data.keys().hasAll([
+          'eventCode', 'transferOrderDocId', 'transferOrderId', 'studioId', 'studioName',
+          'eventName', 'eventDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventCode', 'transferOrderDocId', 'transferOrderId', 'studioId', 'studioName',
+          'eventName', 'eventDate', 'reportingTime', 'endTime', 'venue', 'location',
+          'instructions', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.eventCode is string && data.eventCode.size() >= 3 && data.eventCode.size() <= 40 &&
+        isValidId(data.transferOrderDocId) &&
+        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        isValidId(data.studioId) &&
+        data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 160 &&
+        data.eventDate is string && data.eventDate.size() >= 1 && data.eventDate.size() <= 32 &&
+        isOptStr(data, 'reportingTime', 30) &&
+        isOptStr(data, 'endTime', 30) &&
+        isOptStr(data, 'venue', 250) &&
+        isOptStr(data, 'location', 300) &&
+        isOptStr(data, 'instructions', 1000) &&
+        isOptNum(data, 'sortOrder') &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTransferWorkStatus(val) {
+      return val in ['Pending', 'Assigned', 'In Progress', 'Completed', 'Revision Required', 'Delivered', 'Cancelled'];
+    }
+
+    function isValidTransferWorkRequirement(data) {
+      return data.keys().hasAll([
+          'requirementCode', 'transferOrderDocId', 'transferOrderId', 'studioId', 'studioName',
+          'workCategory', 'serviceName', 'quantity', 'requiredPeople', 'crewRequirements',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requirementCode', 'transferOrderDocId', 'transferOrderId', 'studioId', 'studioName',
+          'eventId', 'eventName', 'workCategory', 'serviceName', 'workDescription',
+          'quantity', 'requiredPeople', 'crewRequirements',
+          'eventDate', 'reportingTime', 'startTime', 'endTime', 'venue', 'location',
+          'deliveryDeadline', 'specialInstructions', 'price', 'notes', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.requirementCode is string && data.requirementCode.size() >= 3 && data.requirementCode.size() <= 50 &&
+        isValidId(data.transferOrderDocId) &&
+        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        isValidId(data.studioId) &&
+        data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        isOptStr(data, 'eventId', 128) &&
+        isOptStr(data, 'eventName', 160) &&
+        data.workCategory is string && data.workCategory.size() >= 1 && data.workCategory.size() <= 120 &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 150 &&
+        isOptStr(data, 'workDescription', 2000) &&
+        data.quantity is number && data.quantity >= 1 &&
+        data.requiredPeople is number && data.requiredPeople >= 0 &&
+        data.crewRequirements is list && data.crewRequirements.size() <= 15 &&
+        (data.crewRequirements.size() == 0 || data.crewRequirements[0] is map) &&
+        isOptStr(data, 'eventDate', 32) &&
+        isOptStr(data, 'reportingTime', 30) &&
+        isOptStr(data, 'startTime', 30) &&
+        isOptStr(data, 'endTime', 30) &&
+        isOptStr(data, 'venue', 250) &&
+        isOptStr(data, 'location', 300) &&
+        isOptStr(data, 'deliveryDeadline', 32) &&
+        isOptStr(data, 'specialInstructions', 1000) &&
+        isOptNum(data, 'price') &&
+        isOptStr(data, 'notes', 1000) &&
+        isValidTransferWorkStatus(data.status) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    // --- Crew & Staff Management Validators ---
+    function isValidDesignationCategory(val) {
+      return val in [
+        'Photography Team',
+        'Videography Team',
+        'Technical Crew',
+        'Editing & Designing Team',
+        'Other'
+      ];
+    }
+
+    function isValidStaffDesignation(data) {
+      return data.keys().hasAll(['name', 'category', 'isDefault', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'category', 'isDefault', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidDesignationCategory(data.category) &&
+        data.isDefault is bool &&
+        data.isActive is bool &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidStaffPaymentType(val) {
+      return val in ['Fixed Salary', 'Per Event', 'Per Day', 'Per Work'];
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll([
+          'staffCode', 'fullName', 'mobile', 'primaryDesignation', 'additionalSkills',
+          'status', 'joiningDate', 'paymentType', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'staffCode', 'fullName', 'mobile', 'photoDataUrl', 'primaryDesignation', 'additionalSkills',
+          'status', 'joiningDate', 'paymentType', 'paymentRate', 'notes', 'adminRemarks',
+          'loginEmail', 'authUid', 'canViewOwnPayments', 'createdAt', 'updatedAt'
+        ]) &&
+        data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 160 &&
+        data.mobile is string && data.mobile.size() >= 1 && data.mobile.size() <= 30 &&
+        isOptStr(data, 'photoDataUrl', 200000) &&
+        data.primaryDesignation is string && data.primaryDesignation.size() >= 1 && data.primaryDesignation.size() <= 120 &&
+        data.additionalSkills is list && data.additionalSkills.size() <= 30 &&
+        (data.additionalSkills.size() == 0 || data.additionalSkills[0] is string) &&
+        data.status in ['Active', 'Inactive'] &&
+        data.joiningDate is string && data.joiningDate.size() >= 1 && data.joiningDate.size() <= 32 &&
+        isValidStaffPaymentType(data.paymentType) &&
+        isOptNum(data, 'paymentRate') &&
+        isOptStr(data, 'notes', 1000) &&
+        isOptStr(data, 'adminRemarks', 1500) &&
+        isOptStr(data, 'loginEmail', 200) &&
+        isOptStr(data, 'authUid', 128) &&
+        isOptBool(data, 'canViewOwnPayments') &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidStaffUserLink(data) {
+      return data.keys().hasAll([
+          'uid', 'staffId', 'email', 'staffName', 'isActive', 'canViewOwnPayments', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'staffId', 'email', 'staffName', 'isActive', 'canViewOwnPayments', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidId(data.staffId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160 &&
+        data.isActive is bool &&
+        data.canViewOwnPayments is bool &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidStaffEmailInvite(data) {
+      return data.keys().hasAll([
+          'staffId', 'email', 'staffName', 'isActive', 'canViewOwnPayments', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'staffId', 'email', 'staffName', 'isActive', 'canViewOwnPayments', 'updatedAt'
+        ]) &&
+        isValidId(data.staffId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160 &&
+        data.isActive is bool &&
+        data.canViewOwnPayments is bool &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidCrewAssignmentStatus(val) {
+      return val in ['Assigned', 'Accepted', 'In Progress', 'Completed', 'Revision Required', 'Cancelled'];
+    }
+
+    function isValidCrewChargeType(val) {
+      return val in ['Per Event', 'Per Day', 'Per Work', 'Custom Amount'];
+    }
+
+    function isValidCrewAssignment(data) {
+      return data.keys().hasAll([
+          'assignmentCode', 'transferOrderDocId', 'transferOrderId', 'studioName', 'orderWorkTitle',
+          'staffId', 'staffName', 'designation', 'workType', 'specificTask',
+          'assignedDate', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'assignmentCode', 'transferOrderDocId', 'transferOrderId',
+          'workRequirementId', 'eventId', 'eventName',
+          'studioName', 'orderWorkTitle',
+          'staffId', 'staffCode', 'staffName', 'staffMobile', 'designation', 'workType', 'specificTask',
+          'assignedDate', 'workDate', 'shift', 'reportingTime', 'startTime', 'endTime', 'workLocation', 'deadline',
+          'specialInstructions', 'status', 'staffRemarks',
+          'chargeType', 'agreedCharge', 'paidCharge', 'remainingCharge',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.assignmentCode is string && data.assignmentCode.size() >= 3 && data.assignmentCode.size() <= 50 &&
+        isValidId(data.transferOrderDocId) &&
+        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        isOptStr(data, 'workRequirementId', 128) &&
+        isOptStr(data, 'eventId', 128) &&
+        isOptStr(data, 'eventName', 160) &&
+        data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        data.orderWorkTitle is string && data.orderWorkTitle.size() >= 1 && data.orderWorkTitle.size() <= 200 &&
+        isValidId(data.staffId) &&
+        isOptStr(data, 'staffCode', 40) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160 &&
+        isOptStr(data, 'staffMobile', 30) &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 120 &&
+        data.workType is string && data.workType.size() >= 1 && data.workType.size() <= 120 &&
+        data.specificTask is string && data.specificTask.size() >= 1 && data.specificTask.size() <= 300 &&
+        data.assignedDate is string && data.assignedDate.size() >= 1 && data.assignedDate.size() <= 32 &&
+        isOptStr(data, 'workDate', 32) &&
+        isOptStr(data, 'shift', 60) &&
+        isOptStr(data, 'reportingTime', 30) &&
+        isOptStr(data, 'startTime', 30) &&
+        isOptStr(data, 'endTime', 30) &&
+        isOptStr(data, 'workLocation', 300) &&
+        isOptStr(data, 'deadline', 32) &&
+        isOptStr(data, 'specialInstructions', 1000) &&
+        isValidCrewAssignmentStatus(data.status) &&
+        isOptStr(data, 'staffRemarks', 1000) &&
+        (!('chargeType' in data) || isValidCrewChargeType(data.chargeType)) &&
+        isOptNum(data, 'agreedCharge') &&
+        isOptNum(data, 'paidCharge') &&
+        isOptNum(data, 'remainingCharge') &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidStaffPaymentChargeType(val) {
+      return val in ['Per Event', 'Per Day', 'Per Work', 'Custom Amount', 'Fixed Salary'];
+    }
+
+    function isValidStaffPayment(data) {
+      return data.keys().hasAll([
+          'paymentCode', 'staffId', 'staffName', 'chargeType',
+          'agreedAmount', 'paidAmount', 'remainingBalance', 'paymentDate', 'paymentMode', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'paymentCode', 'staffId', 'staffName', 'assignmentId', 'assignmentCode',
+          'transferOrderDocId', 'transferOrderId', 'taskTitle', 'chargeType',
+          'agreedAmount', 'paidAmount', 'remainingBalance',
+          'paymentDate', 'paymentMode', 'paymentReference', 'notes', 'syncedExpenseId', 'createdAt'
+        ]) &&
+        data.paymentCode is string && data.paymentCode.size() >= 3 && data.paymentCode.size() <= 50 &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160 &&
+        isOptStr(data, 'assignmentId', 128) &&
+        isOptStr(data, 'assignmentCode', 50) &&
+        isOptStr(data, 'transferOrderDocId', 128) &&
+        isOptStr(data, 'transferOrderId', 50) &&
+        isOptStr(data, 'taskTitle', 300) &&
+        isValidStaffPaymentChargeType(data.chargeType) &&
+        data.agreedAmount is number && data.agreedAmount >= 0 &&
+        data.paidAmount is number && data.paidAmount >= 0 &&
+        data.remainingBalance is number && data.remainingBalance >= 0 &&
+        data.paymentDate is string && data.paymentDate.size() >= 1 && data.paymentDate.size() <= 32 &&
+        isValidTransferPaymentMode(data.paymentMode) &&
+        isOptStr(data, 'paymentReference', 120) &&
+        isOptStr(data, 'notes', 1000) &&
+        isOptStr(data, 'syncedExpenseId', 128) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // --- Existing Studio Management Collections (Admin Access Only) ---
+    match /settings/{settingId} {
+      allow read: if isAdmin() || isActiveStaff();
+      allow write: if isAdmin();
+    }
+    match /customers/{customerId} {
+      allow read, write: if isAdmin();
+    }
+    match /orders/{orderId} {
+      allow read, write: if isAdmin();
+    }
+    match /invoices/{invoiceId} {
+      allow read, write: if isAdmin();
+    }
+    match /expenses/{expenseId} {
+      allow read, write: if isAdmin();
+    }
+    match /packages/{packageId} {
+      allow read, write: if isAdmin();
+    }
+    match /quotations/{quotationId} {
+      allow read, write: if isAdmin();
+    }
+    match /payments/{paymentId} {
+      allow read, write: if isAdmin();
+    }
+    match /quickSales/{saleId} {
+      allow read, write: if isAdmin();
+    }
+
+    // --- Studio Transfer Orders Module Collections (Admin Access Only) ---
+    match /externalStudios/{studioId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(studioId);
+      allow create: if isAdmin() && isValidId(studioId) && isValidExternalStudio(incoming());
+      allow update: if isAdmin() && isValidId(studioId) && isValidExternalStudio(incoming()) &&
+        incoming().studioCode == existing().studioCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'studioName', 'contactPerson', 'mobile', 'address', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(studioId);
+    }
+
+    match /transferOrders/{orderDocId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(orderDocId);
+      allow create: if isAdmin() && isValidId(orderDocId) && isValidTransferOrder(incoming()) &&
+        exists(/databases/$(database)/documents/externalStudios/$(incoming().studioId));
+      allow update: if isAdmin() && isValidId(orderDocId) && isValidTransferOrder(incoming()) &&
+        incoming().transferOrderId == existing().transferOrderId &&
+        incoming().createdAt == existing().createdAt && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'paymentStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studioId', 'studioName', 'contactPerson', 'mobile', 'address', 'studioNotes',
+            'orderDate', 'workCategory', 'customWorkCategory', 'workTitle', 'workDescription',
+            'quantity', 'deliveryDate', 'priority', 'referenceNumber', 'files', 'fileNotes',
+            'workChargesTotal', 'discount', 'isDraft', 'eventsCount', 'requirementsCount',
+            'totalAmount', 'remainingAmount', 'paymentStatus', 'internalNotes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'eventsCount', 'requirementsCount', 'workChargesTotal', 'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(orderDocId);
+    }
+
+    match /transferOrderPayments/{paymentId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(paymentId);
+      allow create: if isAdmin() && isValidId(paymentId) && isValidTransferPayment(incoming()) &&
+        exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId));
+      allow update, delete: if false;
+    }
+
+    match /transferOrderStatusHistory/{historyId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(historyId);
+      allow create: if isAdmin() && isValidId(historyId) && isValidTransferStatusHistory(incoming()) &&
+        exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId));
+      allow update, delete: if false;
+    }
+
+    // --- RBAC Admin & Staff Access Mapping ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /staffUsers/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidStaffUserLink(incoming()) && (
+        isAdmin() || (
+          isSignedIn() &&
+          uid == request.auth.uid &&
+          request.auth.token.email_verified == true &&
+          exists(/databases/$(database)/documents/staffEmailInvites/$(request.auth.token.email)) &&
+          get(/databases/$(database)/documents/staffEmailInvites/$(request.auth.token.email)).data.isActive == true &&
+          incoming().staffId == get(/databases/$(database)/documents/staffEmailInvites/$(request.auth.token.email)).data.staffId &&
+          incoming().email == request.auth.token.email &&
+          incoming().canViewOwnPayments == get(/databases/$(database)/documents/staffEmailInvites/$(request.auth.token.email)).data.canViewOwnPayments &&
+          incoming().isActive == true
+        )
+      );
+      allow update, delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /staffEmailInvites/{emailKey} {
+      allow get: if isValidEmailKey(emailKey) && (
+        isAdmin() || (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == emailKey)
+      );
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidEmailKey(emailKey) && isValidStaffEmailInvite(incoming());
+      allow delete: if isAdmin() && isValidEmailKey(emailKey);
+    }
+
+    // --- Photography, Videography & Production Crew Collections ---
+    match /staffDesignations/{desigId} {
+      allow list: if isAdmin() || isActiveStaff();
+      allow get: if isValidId(desigId) && (isAdmin() || isActiveStaff());
+      allow create: if isAdmin() && isValidId(desigId) && isValidStaffDesignation(incoming());
+      allow update: if isAdmin() && isValidId(desigId) && isValidStaffDesignation(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(desigId);
+    }
+
+    match /staffMembers/{staffId} {
+      allow list: if isAdmin() || (isActiveStaff() && resource.data.authUid == request.auth.uid);
+      allow get: if isValidId(staffId) && (isAdmin() || (isActiveStaff() && resource.data.authUid == request.auth.uid));
+      allow create: if isAdmin() && isValidId(staffId) && isValidStaffMember(incoming());
+      allow update: if isValidId(staffId) && isValidStaffMember(incoming()) &&
+        incoming().staffCode == existing().staffCode &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            isSignedIn() &&
+            request.auth.token.email_verified == true &&
+            exists(/databases/$(database)/documents/staffEmailInvites/$(request.auth.token.email)) &&
+            get(/databases/$(database)/documents/staffEmailInvites/$(request.auth.token.email)).data.staffId == staffId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['authUid', 'updatedAt']) &&
+            incoming().authUid == request.auth.uid
+          )
+        );
+      allow delete: if isAdmin() && isValidId(staffId);
+    }
+
+    match /crewAssignments/{assignmentId} {
+      allow list: if isAdmin() || (isActiveStaff() && resource.data.staffId == myStaffId());
+      allow get: if isValidId(assignmentId) && (isAdmin() || (isActiveStaff() && resource.data.staffId == myStaffId()));
+      allow create: if isAdmin() && isValidId(assignmentId) && isValidCrewAssignment(incoming()) &&
+        exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId)) &&
+        exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId));
+      allow update: if isValidId(assignmentId) && isValidCrewAssignment(incoming()) &&
+        incoming().assignmentCode == existing().assignmentCode &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            isActiveStaff() &&
+            existing().staffId == myStaffId() &&
+            incoming().staffId == existing().staffId &&
+            incoming().transferOrderDocId == existing().transferOrderDocId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'staffRemarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    match /staffPayments/{paymentId} {
+      allow list: if isAdmin() || (staffCanViewOwnPayments() && resource.data.staffId == myStaffId());
+      allow get: if isValidId(paymentId) && (isAdmin() || (staffCanViewOwnPayments() && resource.data.staffId == myStaffId()));
+      allow create: if isAdmin() && isValidId(paymentId) && isValidStaffPayment(incoming()) &&
+        exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // --- Transfer Order Multi-Service Categories, Events & Work Requirements ---
+    match /transferServiceCatalog/{serviceId} {
+      allow list: if isAdmin() || isActiveStaff();
+      allow get: if isValidId(serviceId) && (isAdmin() || isActiveStaff());
+      allow create: if isAdmin() && isValidId(serviceId) && isValidTransferServiceItem(incoming());
+      allow update: if isAdmin() && isValidId(serviceId) && isValidTransferServiceItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['categoryName', 'serviceName', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    match /transferOrderEvents/{eventId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(eventId);
+      allow create: if isAdmin() && isValidId(eventId) && isValidTransferOrderEvent(incoming()) &&
+        exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId));
+      allow update: if isAdmin() && isValidId(eventId) && isValidTransferOrderEvent(incoming()) &&
+        incoming().eventCode == existing().eventCode &&
+        incoming().transferOrderDocId == existing().transferOrderDocId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    match /transferWorkRequirements/{requirementId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(requirementId);
+      allow create: if isAdmin() && isValidId(requirementId) && isValidTransferWorkRequirement(incoming()) &&
+        exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId));
+      allow update: if isAdmin() && isValidId(requirementId) && isValidTransferWorkRequirement(incoming()) &&
+        incoming().requirementCode == existing().requirementCode &&
+        incoming().transferOrderDocId == existing().transferOrderDocId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(requirementId);
     }
   }
 }
