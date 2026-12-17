@@ -47,9 +47,13 @@ import {
   StaffMember,
   StaffStatus,
   StaffPaymentType,
+  OperatorAvailabilityStatus,
+  ComputedOperatorAvailability,
+  AssignmentOrderType,
   CrewAssignment,
   CrewAssignmentStatus,
   CrewChargeType,
+  OperatorReplacementLog,
   StaffPayment,
   StaffPaymentChargeType,
   StaffPaymentMode,
@@ -1260,10 +1264,22 @@ export async function getExternalStudios(): Promise<ExternalStudio[]> {
 
 export async function addExternalStudio(input: {
   studioName: string;
+  ownerName?: string;
   contactPerson?: string;
   mobile?: string;
+  whatsapp?: string;
+  email?: string;
+  studioType?: string;
+  gstNo?: string;
   address?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  pinCode?: string;
   notes?: string;
+  internalRemarks?: string;
+  registrationDate?: string;
+  status?: 'Active' | 'Inactive';
 }): Promise<ExternalStudio> {
   const studioName = input.studioName.trim();
   if (!studioName) {
@@ -1282,14 +1298,27 @@ export async function addExternalStudio(input: {
   }
   const studioCode = `EXT-${String(nextNum).padStart(3, '0')}`;
   const now = new Date().toISOString();
+  const todayDate = now.split('T')[0];
 
   const payload = stripUndefined({
     studioCode,
     studioName,
+    ownerName: (input.ownerName || '').trim(),
     contactPerson: (input.contactPerson || '').trim(),
     mobile: (input.mobile || '').trim(),
+    whatsapp: (input.whatsapp || '').trim(),
+    email: (input.email || '').trim(),
+    studioType: (input.studioType || '').trim(),
+    gstNo: (input.gstNo || '').trim().toUpperCase(),
     address: (input.address || '').trim(),
+    city: (input.city || '').trim(),
+    district: (input.district || '').trim(),
+    state: (input.state || '').trim(),
+    pinCode: (input.pinCode || '').trim(),
     notes: (input.notes || '').trim(),
+    internalRemarks: (input.internalRemarks || '').trim(),
+    registrationDate: (input.registrationDate || todayDate).trim(),
+    status: input.status === 'Inactive' ? ('Inactive' as const) : ('Active' as const),
     createdAt: now,
     updatedAt: now
   });
@@ -1313,10 +1342,24 @@ export async function updateExternalStudio(
       updatedAt: new Date().toISOString()
     };
     if (updates.studioName !== undefined) cleanUpdates.studioName = updates.studioName.trim();
+    if (updates.ownerName !== undefined) cleanUpdates.ownerName = updates.ownerName.trim();
     if (updates.contactPerson !== undefined) cleanUpdates.contactPerson = updates.contactPerson.trim();
     if (updates.mobile !== undefined) cleanUpdates.mobile = updates.mobile.trim();
+    if (updates.whatsapp !== undefined) cleanUpdates.whatsapp = updates.whatsapp.trim();
+    if (updates.email !== undefined) cleanUpdates.email = updates.email.trim();
+    if (updates.studioType !== undefined) cleanUpdates.studioType = updates.studioType.trim();
+    if (updates.gstNo !== undefined) cleanUpdates.gstNo = updates.gstNo.trim().toUpperCase();
     if (updates.address !== undefined) cleanUpdates.address = updates.address.trim();
+    if (updates.city !== undefined) cleanUpdates.city = updates.city.trim();
+    if (updates.district !== undefined) cleanUpdates.district = updates.district.trim();
+    if (updates.state !== undefined) cleanUpdates.state = updates.state.trim();
+    if (updates.pinCode !== undefined) cleanUpdates.pinCode = updates.pinCode.trim();
     if (updates.notes !== undefined) cleanUpdates.notes = updates.notes.trim();
+    if (updates.internalRemarks !== undefined) cleanUpdates.internalRemarks = updates.internalRemarks.trim();
+    if (updates.registrationDate !== undefined) cleanUpdates.registrationDate = updates.registrationDate.trim();
+    if (updates.status !== undefined) {
+      cleanUpdates.status = updates.status === 'Inactive' ? 'Inactive' : 'Active';
+    }
 
     await updateDoc(doc(db, 'externalStudios', id), cleanUpdates);
   } catch (error) {
@@ -1324,11 +1367,32 @@ export async function updateExternalStudio(
   }
 }
 
+export async function updateExternalStudioStatus(
+  id: string,
+  status: 'Active' | 'Inactive'
+): Promise<void> {
+  return updateExternalStudio(id, { status });
+}
+
 export async function deleteExternalStudio(id: string): Promise<void> {
   const path = `externalStudios/${id}`;
   try {
+    const [linkedOrdersSnap, linkedPaymentsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'transferOrders'), where('studioId', '==', id))),
+      getDocs(query(collection(db, 'transferOrderPayments'), where('studioId', '==', id)))
+    ]);
+
+    if (!linkedOrdersSnap.empty || !linkedPaymentsSnap.empty) {
+      throw new Error(
+        `Cannot permanently delete this studio because it has ${linkedOrdersSnap.size} transfer order(s) and ${linkedPaymentsSnap.size} payment record(s). Please set its status to Inactive instead.`
+      );
+    }
+
     await deleteDoc(doc(db, 'externalStudios', id));
-  } catch (error) {
+  } catch (error: any) {
+    if (error instanceof Error && error.message.includes('Cannot permanently delete this studio')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -2597,12 +2661,14 @@ export const DEFAULT_STAFF_DESIGNATIONS: Array<{
   category: DesignationCategory;
 }> = [
   // Photography Team
+  { id: 'desig_photographer', name: 'Photographer', category: 'Photography Team' },
   { id: 'desig_main_photographer', name: 'Main Photographer', category: 'Photography Team' },
   { id: 'desig_traditional_photographer', name: 'Traditional Photographer', category: 'Photography Team' },
   { id: 'desig_candid_photographer', name: 'Candid Photographer', category: 'Photography Team' },
   { id: 'desig_prewedding_photographer', name: 'Pre-Wedding Photographer', category: 'Photography Team' },
   { id: 'desig_portrait_photographer', name: 'Portrait Photographer', category: 'Photography Team' },
   // Videography Team
+  { id: 'desig_videographer', name: 'Videographer', category: 'Videography Team' },
   { id: 'desig_main_videographer', name: 'Main Videographer', category: 'Videography Team' },
   { id: 'desig_traditional_videographer', name: 'Traditional Videographer', category: 'Videography Team' },
   { id: 'desig_cinematographer', name: 'Cinematographer', category: 'Videography Team' },
@@ -2613,11 +2679,13 @@ export const DEFAULT_STAFF_DESIGNATIONS: Array<{
   { id: 'desig_camera_assistant', name: 'Camera Assistant', category: 'Technical Crew' },
   { id: 'desig_video_assistant', name: 'Video Assistant', category: 'Technical Crew' },
   { id: 'desig_sound_operator', name: 'Sound Operator', category: 'Technical Crew' },
+  { id: 'desig_live_streaming_operator', name: 'Live Streaming Operator', category: 'Technical Crew' },
   { id: 'desig_production_assistant', name: 'Production Assistant', category: 'Technical Crew' },
   { id: 'desig_equipment_assistant', name: 'Equipment Assistant', category: 'Technical Crew' },
   // Editing & Designing Team
   { id: 'desig_photo_editor', name: 'Photo Editor', category: 'Editing & Designing Team' },
   { id: 'desig_video_editor', name: 'Video Editor', category: 'Editing & Designing Team' },
+  { id: 'desig_reels_editor', name: 'Reels Editor', category: 'Editing & Designing Team' },
   { id: 'desig_album_designer', name: 'Album Designer', category: 'Editing & Designing Team' },
   { id: 'desig_graphic_designer', name: 'Graphic Designer', category: 'Editing & Designing Team' },
   { id: 'desig_printing_operator', name: 'Printing Operator', category: 'Editing & Designing Team' },
@@ -2728,11 +2796,13 @@ export async function getStaffDesignations(): Promise<StaffDesignation[]> {
   const path = 'staffDesignations';
   try {
     const colRef = collection(db, path);
-    const initialSnap = await getDocs(query(colRef, limit(1)));
-    if (initialSnap.empty) {
+    const snap = await getDocs(colRef);
+    const existingIds = new Set(snap.docs.map(d => d.id));
+    const missingDefaults = DEFAULT_STAFF_DESIGNATIONS.filter(item => !existingIds.has(item.id));
+    if (missingDefaults.length > 0) {
       const now = new Date().toISOString();
       await Promise.all(
-        DEFAULT_STAFF_DESIGNATIONS.map(item =>
+        missingDefaults.map(item =>
           setDoc(doc(db, path, item.id), {
             name: item.name,
             category: item.category,
@@ -2740,12 +2810,12 @@ export async function getStaffDesignations(): Promise<StaffDesignation[]> {
             isActive: true,
             createdAt: now,
             updatedAt: now
-          })
+          }).catch(() => {})
         )
       );
     }
-    const snap = await getDocs(colRef);
-    const items = snap.docs.map(d => ({ id: d.id, ...d.data() } as StaffDesignation));
+    const finalSnap = missingDefaults.length > 0 ? await getDocs(colRef) : snap;
+    const items = finalSnap.docs.map(d => ({ id: d.id, ...d.data() } as StaffDesignation));
     const categoryOrder: Record<DesignationCategory, number> = {
       'Photography Team': 1,
       'Videography Team': 2,
@@ -2890,10 +2960,15 @@ export async function addStaffMember(input: {
   mobile: string;
   photoDataUrl?: string;
   primaryDesignation: string;
+  designations?: string[];
   additionalSkills: string[];
   status: StaffStatus;
-  joiningDate: string;
-  paymentType: StaffPaymentType;
+  availabilityStatus?: OperatorAvailabilityStatus;
+  unavailableReason?: string;
+  unavailableFrom?: string;
+  unavailableTo?: string;
+  joiningDate?: string;
+  paymentType?: StaffPaymentType;
   paymentRate?: number;
   notes?: string;
   adminRemarks?: string;
@@ -2903,10 +2978,19 @@ export async function addStaffMember(input: {
   const fullName = input.fullName.trim();
   const mobile = input.mobile.trim();
   if (!fullName || !mobile) {
-    throw new Error('Full Name and Mobile Number are required.');
+    throw new Error('Operator Name and Mobile Number are required.');
   }
-  if (!input.primaryDesignation.trim()) {
-    throw new Error('Primary Designation is required.');
+  const normalizedDesignations = Array.from(
+    new Set(
+      [input.primaryDesignation, ...(input.designations || [])]
+        .map(d => d.trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 25);
+
+  const primary = normalizedDesignations[0] || input.primaryDesignation.trim();
+  if (!primary) {
+    throw new Error('At least one Designation is required.');
   }
 
   const existing = await getStaffMembers();
@@ -2929,11 +3013,16 @@ export async function addStaffMember(input: {
     mobile,
     photoDataUrl:
       input.photoDataUrl && input.photoDataUrl.length <= 180000 ? input.photoDataUrl : undefined,
-    primaryDesignation: input.primaryDesignation.trim(),
+    primaryDesignation: primary,
+    designations: normalizedDesignations,
     additionalSkills: Array.from(
       new Set((input.additionalSkills || []).map(s => s.trim()).filter(Boolean))
     ).slice(0, 30),
     status: input.status || 'Active',
+    availabilityStatus: input.availabilityStatus || 'Available',
+    unavailableReason: (input.unavailableReason || '').trim() || undefined,
+    unavailableFrom: (input.unavailableFrom || '').trim() || undefined,
+    unavailableTo: (input.unavailableTo || '').trim() || undefined,
     joiningDate: input.joiningDate || now.split('T')[0],
     paymentType: input.paymentType || 'Per Event',
     paymentRate: cleanRate,
@@ -2973,8 +3062,13 @@ export async function updateStaffMember(
     mobile?: string;
     photoDataUrl?: string;
     primaryDesignation?: string;
+    designations?: string[];
     additionalSkills?: string[];
     status?: StaffStatus;
+    availabilityStatus?: OperatorAvailabilityStatus;
+    unavailableReason?: string | null;
+    unavailableFrom?: string | null;
+    unavailableTo?: string | null;
     joiningDate?: string;
     paymentType?: StaffPaymentType;
     paymentRate?: number | null;
@@ -2989,7 +3083,7 @@ export async function updateStaffMember(
     const docRef = doc(db, 'staffMembers', id);
     const snap = await getDoc(docRef);
     if (!snap.exists()) {
-      throw new Error('Staff member record not found.');
+      throw new Error('Operator record not found.');
     }
     const existing = { id: snap.id, ...snap.data() } as StaffMember;
     const now = new Date().toISOString();
@@ -3014,6 +3108,25 @@ export async function updateStaffMember(
       nextRate = Math.max(0, Number(updates.paymentRate));
     }
 
+    const nextPrimary =
+      updates.primaryDesignation !== undefined
+        ? updates.primaryDesignation.trim()
+        : updates.designations && updates.designations.length > 0
+        ? updates.designations[0].trim()
+        : existing.primaryDesignation;
+
+    const nextDesignations =
+      updates.designations !== undefined
+        ? Array.from(new Set([nextPrimary, ...updates.designations].map(d => d.trim()).filter(Boolean))).slice(0, 25)
+        : existing.designations
+        ? Array.from(new Set([nextPrimary, ...existing.designations].map(d => d.trim()).filter(Boolean))).slice(0, 25)
+        : [nextPrimary];
+
+    const nextAvailability =
+      updates.availabilityStatus !== undefined
+        ? updates.availabilityStatus
+        : existing.availabilityStatus || 'Available';
+
     const cleanDoc = stripUndefined({
       staffCode: existing.staffCode,
       fullName: nextName,
@@ -3024,15 +3137,32 @@ export async function updateStaffMember(
             ? updates.photoDataUrl
             : undefined
           : existing.photoDataUrl,
-      primaryDesignation:
-        updates.primaryDesignation !== undefined
-          ? updates.primaryDesignation.trim()
-          : existing.primaryDesignation,
+      primaryDesignation: nextPrimary,
+      designations: nextDesignations,
       additionalSkills:
         updates.additionalSkills !== undefined
           ? Array.from(new Set(updates.additionalSkills.map(s => s.trim()).filter(Boolean))).slice(0, 30)
           : existing.additionalSkills || [],
       status: nextStatus,
+      availabilityStatus: nextAvailability,
+      unavailableReason:
+        updates.unavailableReason === null || nextAvailability === 'Available'
+          ? undefined
+          : updates.unavailableReason !== undefined
+          ? updates.unavailableReason.trim() || undefined
+          : existing.unavailableReason,
+      unavailableFrom:
+        updates.unavailableFrom === null || nextAvailability === 'Available'
+          ? undefined
+          : updates.unavailableFrom !== undefined
+          ? updates.unavailableFrom.trim() || undefined
+          : existing.unavailableFrom,
+      unavailableTo:
+        updates.unavailableTo === null || nextAvailability === 'Available'
+          ? undefined
+          : updates.unavailableTo !== undefined
+          ? updates.unavailableTo.trim() || undefined
+          : existing.unavailableTo,
       joiningDate: updates.joiningDate !== undefined ? updates.joiningDate : existing.joiningDate,
       paymentType: updates.paymentType !== undefined ? updates.paymentType : existing.paymentType,
       paymentRate: nextRate,
@@ -3078,6 +3208,23 @@ export async function updateStaffMember(
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function updateOperatorAvailability(
+  staffId: string,
+  input: {
+    availabilityStatus: OperatorAvailabilityStatus;
+    unavailableReason?: string;
+    unavailableFrom?: string;
+    unavailableTo?: string;
+  }
+): Promise<void> {
+  return updateStaffMember(staffId, {
+    availabilityStatus: input.availabilityStatus,
+    unavailableReason: input.availabilityStatus === 'Available' ? null : (input.unavailableReason || ''),
+    unavailableFrom: input.availabilityStatus === 'Available' ? null : (input.unavailableFrom || ''),
+    unavailableTo: input.availabilityStatus === 'Available' ? null : (input.unavailableTo || '')
+  });
 }
 
 export async function provisionStaffLoginAccount(input: {
@@ -3198,31 +3345,108 @@ function parseTimeToMinutes(timeStr?: string): number | null {
   return hours * 60 + mins;
 }
 
+function getEffectiveTimeWindow(
+  startStr?: string,
+  endStr?: string,
+  reportingStr?: string
+): { start: number; end: number } | null {
+  const s = parseTimeToMinutes(startStr) ?? parseTimeToMinutes(reportingStr);
+  if (s === null) return null;
+  const eRaw = parseTimeToMinutes(endStr);
+  if (eRaw === null) {
+    // Default 2-hour block when only a reporting/start time is set
+    return { start: s, end: s + 120 };
+  }
+  const end = eRaw <= s ? eRaw + 24 * 60 : eRaw;
+  return { start: s, end };
+}
+
 function timesOverlap(
   aStart?: string,
   aEnd?: string,
   bStart?: string,
-  bEnd?: string
+  bEnd?: string,
+  aReporting?: string,
+  bReporting?: string
 ): boolean | null {
-  const s1 = parseTimeToMinutes(aStart);
-  const e1 = parseTimeToMinutes(aEnd);
-  const s2 = parseTimeToMinutes(bStart);
-  const e2 = parseTimeToMinutes(bEnd);
-  if (s1 === null || e1 === null || s2 === null || e2 === null) return null;
-  const end1 = e1 <= s1 ? e1 + 24 * 60 : e1;
-  const end2 = e2 <= s2 ? e2 + 24 * 60 : e2;
-  return s1 < end2 && s2 < end1;
+  const w1 = getEffectiveTimeWindow(aStart, aEnd, aReporting);
+  const w2 = getEffectiveTimeWindow(bStart, bEnd, bReporting);
+  if (!w1 || !w2) return null;
+  return w1.start < w2.end && w2.start < w1.end;
+}
+
+export function getAssignmentOrderDocId(a: Partial<CrewAssignment>): string {
+  return (a.orderDocId || a.transferOrderDocId || '').trim();
+}
+
+export function getAssignmentOrderNumber(a: Partial<CrewAssignment>): string {
+  return (a.orderNumber || a.transferOrderId || '').trim();
+}
+
+export function getOperatorDesignations(op: StaffMember): string[] {
+  return Array.from(
+    new Set([op.primaryDesignation, ...(op.designations || [])].map(s => s.trim()).filter(Boolean))
+  );
+}
+
+export function doesOperatorMatchRole(op: StaffMember, requiredRole?: string): boolean {
+  const req = (requiredRole || '').trim().toLowerCase();
+  if (!req) return true;
+
+  const allTags = [
+    ...getOperatorDesignations(op),
+    ...(op.additionalSkills || [])
+  ].map(s => s.trim().toLowerCase());
+
+  if (allTags.some(tag => tag === req || tag.includes(req) || req.includes(tag))) {
+    return true;
+  }
+
+  // Keyword matching (e.g., "Photographer" matches "Candid Photographer", "Video" matches "Videographer")
+  const tokens = req.split(/[\s/,&-]+/).filter(t => t.length >= 4);
+  if (tokens.length > 0) {
+    return allTags.some(tag => tokens.some(tok => tag.includes(tok)));
+  }
+  return false;
+}
+
+export function isOperatorMarkedUnavailableOnDate(
+  op: StaffMember,
+  targetDate?: string
+): { unavailable: boolean; status: 'Unavailable' | 'On Leave' | null; reason?: string } {
+  const av = op.availabilityStatus || 'Available';
+  if (av === 'Available') {
+    return { unavailable: false, status: null };
+  }
+  const from = (op.unavailableFrom || '').trim();
+  const to = (op.unavailableTo || '').trim();
+  const checkDate = (targetDate || '').trim();
+
+  if (checkDate && (from || to)) {
+    const afterFrom = !from || checkDate >= from;
+    const beforeTo = !to || checkDate <= to;
+    if (!(afterFrom && beforeTo)) {
+      return { unavailable: false, status: null };
+    }
+  }
+  return {
+    unavailable: true,
+    status: av === 'On Leave' ? 'On Leave' : 'Unavailable',
+    reason: op.unavailableReason
+  };
 }
 
 export function findCrewScheduleConflicts(
   allAssignments: CrewAssignment[],
   candidate: {
     staffId: string;
+    orderDocId?: string;
     transferOrderDocId?: string;
     workRequirementId?: string;
     workDate?: string;
     deadline?: string;
     shift?: string;
+    reportingTime?: string;
     startTime?: string;
     endTime?: string;
     excludeAssignmentId?: string;
@@ -3230,11 +3454,13 @@ export function findCrewScheduleConflicts(
 ): {
   differentOrderConflicts: CrewAssignment[];
   sameOrderOtherRoles: CrewAssignment[];
+  sameDateOtherAssignments: CrewAssignment[];
 } {
   if (!candidate.staffId) {
-    return { differentOrderConflicts: [], sameOrderOtherRoles: [] };
+    return { differentOrderConflicts: [], sameOrderOtherRoles: [], sameDateOtherAssignments: [] };
   }
 
+  const candidateOrderId = (candidate.orderDocId || candidate.transferOrderDocId || '').trim();
   const targetDate = (candidate.workDate || '').trim();
   const targetDeadline = (candidate.deadline || '').trim();
   const targetShift = (candidate.shift || '').trim().toLowerCase();
@@ -3248,11 +3474,11 @@ export function findCrewScheduleConflicts(
 
   const differentOrderConflicts: CrewAssignment[] = [];
   const sameOrderOtherRoles: CrewAssignment[] = [];
+  const sameDateOtherAssignments: CrewAssignment[] = [];
 
   activeForStaff.forEach(existing => {
-    const isSameOrder =
-      Boolean(candidate.transferOrderDocId) &&
-      existing.transferOrderDocId === candidate.transferOrderDocId;
+    const existingOrderId = getAssignmentOrderDocId(existing);
+    const isSameOrder = Boolean(candidateOrderId) && existingOrderId === candidateOrderId;
 
     const existingDate = (existing.workDate || '').trim();
     const existingDeadline = (existing.deadline || '').trim();
@@ -3265,7 +3491,6 @@ export function findCrewScheduleConflicts(
 
     if (isSameOrder) {
       sameOrderOtherRoles.push(existing);
-      // Flag same-order time clash across DIFFERENT work requirements on the same date if times overlap
       const isDifferentReq =
         Boolean(candidate.workRequirementId) &&
         Boolean(existing.workRequirementId) &&
@@ -3275,7 +3500,9 @@ export function findCrewScheduleConflicts(
           candidate.startTime,
           candidate.endTime,
           existing.startTime,
-          existing.endTime
+          existing.endTime,
+          candidate.reportingTime,
+          existing.reportingTime
         );
         if (timeCheck === true) {
           differentOrderConflicts.push(existing);
@@ -3297,17 +3524,183 @@ export function findCrewScheduleConflicts(
         candidate.startTime,
         candidate.endTime,
         existing.startTime,
-        existing.endTime
+        existing.endTime,
+        candidate.reportingTime,
+        existing.reportingTime
       );
 
       if (timeCheck === false || distinctShifts) {
+        sameDateOtherAssignments.push(existing);
         return;
       }
       differentOrderConflicts.push(existing);
     }
   });
 
-  return { differentOrderConflicts, sameOrderOtherRoles };
+  return { differentOrderConflicts, sameOrderOtherRoles, sameDateOtherAssignments };
+}
+
+export interface EvaluatedOperatorSlot {
+  operator: StaffMember;
+  availability: ComputedOperatorAvailability;
+  category:
+    | 'matching_available'
+    | 'other_available'
+    | 'busy'
+    | 'unavailable';
+  matchesRole: boolean;
+  conflicts: CrewAssignment[];
+  sameDateOtherAssignments: CrewAssignment[];
+  sameOrderRoles: CrewAssignment[];
+  conflictReasons: string[];
+}
+
+export function evaluateOperatorForSlot(
+  operator: StaffMember,
+  allAssignments: CrewAssignment[],
+  slot: {
+    orderDocId?: string;
+    transferOrderDocId?: string;
+    workRequirementId?: string;
+    workDate?: string;
+    deadline?: string;
+    shift?: string;
+    reportingTime?: string;
+    startTime?: string;
+    endTime?: string;
+    requiredDesignation?: string;
+    excludeAssignmentId?: string;
+  }
+): EvaluatedOperatorSlot {
+  const effectiveDate = (slot.workDate || slot.deadline || new Date().toISOString().split('T')[0]).trim();
+  const matchesRole = doesOperatorMatchRole(operator, slot.requiredDesignation);
+  const conflictCheck = findCrewScheduleConflicts(allAssignments, {
+    staffId: operator.id,
+    orderDocId: slot.orderDocId || slot.transferOrderDocId,
+    transferOrderDocId: slot.transferOrderDocId || slot.orderDocId,
+    workRequirementId: slot.workRequirementId,
+    workDate: slot.workDate,
+    deadline: slot.deadline,
+    shift: slot.shift,
+    reportingTime: slot.reportingTime,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    excludeAssignmentId: slot.excludeAssignmentId
+  });
+
+  const conflictReasons: string[] = [];
+
+  if (operator.status === 'Inactive') {
+    conflictReasons.push('Operator profile is marked Inactive.');
+    return {
+      operator,
+      availability: 'Inactive',
+      category: 'unavailable',
+      matchesRole,
+      conflicts: conflictCheck.differentOrderConflicts,
+      sameDateOtherAssignments: conflictCheck.sameDateOtherAssignments,
+      sameOrderRoles: conflictCheck.sameOrderOtherRoles,
+      conflictReasons
+    };
+  }
+
+  const manualCheck = isOperatorMarkedUnavailableOnDate(operator, effectiveDate);
+  if (manualCheck.unavailable && manualCheck.status) {
+    const windowText =
+      operator.unavailableFrom || operator.unavailableTo
+        ? ` (${[operator.unavailableFrom, operator.unavailableTo].filter(Boolean).join(' to ')})`
+        : '';
+    conflictReasons.push(
+      `${manualCheck.status}${windowText}${manualCheck.reason ? `: ${manualCheck.reason}` : ''}`
+    );
+    return {
+      operator,
+      availability: manualCheck.status,
+      category: 'unavailable',
+      matchesRole,
+      conflicts: conflictCheck.differentOrderConflicts,
+      sameDateOtherAssignments: conflictCheck.sameDateOtherAssignments,
+      sameOrderRoles: conflictCheck.sameOrderOtherRoles,
+      conflictReasons
+    };
+  }
+
+  if (conflictCheck.differentOrderConflicts.length > 0) {
+    conflictCheck.differentOrderConflicts.forEach(c => {
+      const ordNo = getAssignmentOrderNumber(c);
+      const timeInfo =
+        c.startTime || c.endTime
+          ? ` (${[c.startTime, c.endTime].filter(Boolean).join('–')})`
+          : c.reportingTime
+          ? ` (${c.reportingTime})`
+          : '';
+      conflictReasons.push(
+        `Already assigned to ${ordNo} • ${c.customerName || c.studioName}${timeInfo}`
+      );
+    });
+    return {
+      operator,
+      availability: 'Busy',
+      category: 'busy',
+      matchesRole,
+      conflicts: conflictCheck.differentOrderConflicts,
+      sameDateOtherAssignments: conflictCheck.sameDateOtherAssignments,
+      sameOrderRoles: conflictCheck.sameOrderOtherRoles,
+      conflictReasons
+    };
+  }
+
+  const hasNonOverlappingSameDay = conflictCheck.sameDateOtherAssignments.length > 0;
+  return {
+    operator,
+    availability: hasNonOverlappingSameDay ? 'Assigned' : 'Available',
+    category: matchesRole ? 'matching_available' : 'other_available',
+    matchesRole,
+    conflicts: [],
+    sameDateOtherAssignments: conflictCheck.sameDateOtherAssignments,
+    sameOrderRoles: conflictCheck.sameOrderOtherRoles,
+    conflictReasons: hasNonOverlappingSameDay
+      ? [
+          `Has ${conflictCheck.sameDateOtherAssignments.length} non-overlapping task(s) on ${effectiveDate}.`
+        ]
+      : []
+  };
+}
+
+export function categorizeOperatorsForSlot(
+  operators: StaffMember[],
+  allAssignments: CrewAssignment[],
+  slot: {
+    orderDocId?: string;
+    transferOrderDocId?: string;
+    workRequirementId?: string;
+    workDate?: string;
+    deadline?: string;
+    shift?: string;
+    reportingTime?: string;
+    startTime?: string;
+    endTime?: string;
+    requiredDesignation?: string;
+    excludeAssignmentId?: string;
+  }
+): {
+  matchingAvailable: EvaluatedOperatorSlot[];
+  otherAvailable: EvaluatedOperatorSlot[];
+  busy: EvaluatedOperatorSlot[];
+  unavailable: EvaluatedOperatorSlot[];
+  allEvaluated: EvaluatedOperatorSlot[];
+} {
+  const evaluated = operators
+    .filter(op => op.status === 'Active')
+    .map(op => evaluateOperatorForSlot(op, allAssignments, slot));
+
+  return {
+    matchingAvailable: evaluated.filter(e => e.category === 'matching_available'),
+    otherAvailable: evaluated.filter(e => e.category === 'other_available'),
+    busy: evaluated.filter(e => e.category === 'busy'),
+    unavailable: evaluated.filter(e => e.category === 'unavailable'),
+    allEvaluated: evaluated
+  };
 }
 
 function generateNextAssignmentCode(existingAssignments: CrewAssignment[]): string {
@@ -3329,12 +3722,16 @@ function generateNextAssignmentCode(existingAssignments: CrewAssignment[]): stri
 }
 
 export async function addCrewAssignment(input: {
-  transferOrderDocId: string;
-  transferOrderId: string;
+  orderType?: AssignmentOrderType;
+  orderDocId?: string;
+  orderNumber?: string;
+  customerName?: string;
+  transferOrderDocId?: string;
+  transferOrderId?: string;
   workRequirementId?: string;
   eventId?: string;
   eventName?: string;
-  studioName: string;
+  studioName?: string;
   orderWorkTitle: string;
   staff: StaffMember;
   designation: string;
@@ -3352,12 +3749,23 @@ export async function addCrewAssignment(input: {
   status?: CrewAssignmentStatus;
   chargeType?: CrewChargeType;
   agreedCharge?: number;
+  conflictOverridden?: boolean;
+  conflictOverrideNote?: string;
 }): Promise<CrewAssignment> {
   if (!input.staff?.id) {
-    throw new Error('Staff Member is required.');
+    throw new Error('Operator is required.');
   }
   if (!input.designation.trim() || !input.specificTask.trim()) {
-    throw new Error('Designation and Specific Task are required.');
+    throw new Error('Designation and Work / Responsibility are required.');
+  }
+
+  const orderType: AssignmentOrderType = input.orderType || 'transfer';
+  const resolvedOrderDocId = (input.orderDocId || input.transferOrderDocId || '').trim();
+  const resolvedOrderNumber = (input.orderNumber || input.transferOrderId || '').trim();
+  const resolvedPartnerName = (input.customerName || input.studioName || '').trim() || 'Studio Client';
+
+  if (!resolvedOrderDocId || !resolvedOrderNumber) {
+    throw new Error('Linked order ID and order number are required.');
   }
 
   const existing = await getCrewAssignments();
@@ -3371,13 +3779,17 @@ export async function addCrewAssignment(input: {
 
   const payload = stripUndefined({
     assignmentCode,
-    transferOrderDocId: input.transferOrderDocId,
-    transferOrderId: input.transferOrderId,
+    orderType,
+    orderDocId: resolvedOrderDocId,
+    orderNumber: resolvedOrderNumber,
+    customerName: resolvedPartnerName,
+    transferOrderDocId: orderType === 'transfer' ? resolvedOrderDocId : undefined,
+    transferOrderId: orderType === 'transfer' ? resolvedOrderNumber : undefined,
     workRequirementId: (input.workRequirementId || '').trim() || undefined,
     eventId: (input.eventId || '').trim() || undefined,
     eventName: (input.eventName || '').trim() || undefined,
-    studioName: input.studioName,
-    orderWorkTitle: input.orderWorkTitle,
+    studioName: resolvedPartnerName,
+    orderWorkTitle: input.orderWorkTitle.trim() || 'Studio Service',
     staffId: input.staff.id,
     staffCode: input.staff.staffCode,
     staffName: input.staff.fullName,
@@ -3399,6 +3811,12 @@ export async function addCrewAssignment(input: {
     agreedCharge: agreed,
     paidCharge: agreed !== undefined ? 0 : undefined,
     remainingCharge: agreed !== undefined ? agreed : undefined,
+    initialOperatorId: input.staff.id,
+    initialOperatorCode: input.staff.staffCode,
+    initialOperatorName: input.staff.fullName,
+    initialAssignedAt: now,
+    conflictOverridden: input.conflictOverridden ? true : undefined,
+    conflictOverrideNote: (input.conflictOverrideNote || '').trim() || undefined,
     createdAt: now,
     updatedAt: now
   });
@@ -3434,6 +3852,8 @@ export async function updateCrewAssignment(
     staffRemarks?: string;
     chargeType?: CrewChargeType;
     agreedCharge?: number | null;
+    conflictOverridden?: boolean;
+    conflictOverrideNote?: string;
   }
 ): Promise<void> {
   const path = `crewAssignments/${id}`;
@@ -3442,7 +3862,7 @@ export async function updateCrewAssignment(
       const ref = doc(db, 'crewAssignments', id);
       const snap = await transaction.get(ref);
       if (!snap.exists()) {
-        throw new Error('Crew assignment not found.');
+        throw new Error('Operator assignment not found.');
       }
       const existing = { id: snap.id, ...snap.data() } as CrewAssignment;
       const now = new Date().toISOString();
@@ -3462,6 +3882,10 @@ export async function updateCrewAssignment(
 
       const nextDoc = stripUndefined({
         assignmentCode: existing.assignmentCode,
+        orderType: existing.orderType || (existing.transferOrderDocId ? 'transfer' : 'booking'),
+        orderDocId: existing.orderDocId || existing.transferOrderDocId,
+        orderNumber: existing.orderNumber || existing.transferOrderId,
+        customerName: existing.customerName || existing.studioName,
         transferOrderDocId: existing.transferOrderDocId,
         transferOrderId: existing.transferOrderId,
         workRequirementId:
@@ -3525,6 +3949,25 @@ export async function updateCrewAssignment(
         agreedCharge: nextAgreed,
         paidCharge: nextAgreed !== undefined ? paidCharge : existing.paidCharge,
         remainingCharge: nextRemaining,
+        initialOperatorId: existing.initialOperatorId,
+        initialOperatorCode: existing.initialOperatorCode,
+        initialOperatorName: existing.initialOperatorName,
+        initialAssignedAt: existing.initialAssignedAt,
+        previousOperatorId: existing.previousOperatorId,
+        previousOperatorName: existing.previousOperatorName,
+        previousStatus: existing.previousStatus,
+        replacedAt: existing.replacedAt,
+        replacementReason: existing.replacementReason,
+        replacedBy: existing.replacedBy,
+        replacementCount: existing.replacementCount,
+        conflictOverridden:
+          updates.conflictOverridden !== undefined
+            ? updates.conflictOverridden
+            : existing.conflictOverridden,
+        conflictOverrideNote:
+          updates.conflictOverrideNote !== undefined
+            ? updates.conflictOverrideNote.trim() || undefined
+            : existing.conflictOverrideNote,
         createdAt: existing.createdAt,
         updatedAt: now
       });
@@ -3536,6 +3979,169 @@ export async function updateCrewAssignment(
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function getOperatorReplacementLogs(): Promise<OperatorReplacementLog[]> {
+  const path = 'operatorReplacementLogs';
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('replacedAt', 'desc')));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as OperatorReplacementLog));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function generateNextReplacementLogCode(existingLogs: OperatorReplacementLog[]): string {
+  const year = new Date().getFullYear();
+  const prefix = `RPL-${year}-`;
+  const nums = existingLogs
+    .filter(l => l.logCode && l.logCode.startsWith(prefix))
+    .map(l => parseInt(l.logCode.split('-').pop() || '', 10))
+    .filter(n => !isNaN(n));
+  const nextNum = nums.length > 0 ? Math.max(...nums) + 1 : 1;
+  return `${prefix}${String(nextNum).padStart(3, '0')}`;
+}
+
+export async function replaceOperatorAssignment(params: {
+  assignmentId: string;
+  newOperator: StaffMember;
+  newDesignation?: string;
+  reason: string;
+  replacedBy: string;
+  newStatus?: CrewAssignmentStatus;
+  conflictOverridden?: boolean;
+  conflictOverrideNote?: string;
+}): Promise<OperatorReplacementLog> {
+  const reason = params.reason.trim();
+  if (!reason) {
+    throw new Error('Replacement reason is required.');
+  }
+  if (!params.newOperator?.id) {
+    throw new Error('Replacement operator must be selected.');
+  }
+
+  const existingLogs = await getOperatorReplacementLogs();
+  const logCode = generateNextReplacementLogCode(existingLogs);
+  const logRef = doc(collection(db, 'operatorReplacementLogs'));
+  const assignmentRef = doc(db, 'crewAssignments', params.assignmentId);
+
+  try {
+    const createdLog = await runTransaction(db, async transaction => {
+      const aSnap = await transaction.get(assignmentRef);
+      if (!aSnap.exists()) {
+        throw new Error('Operator assignment not found.');
+      }
+      const existing = { id: aSnap.id, ...aSnap.data() } as CrewAssignment;
+      if (existing.staffId === params.newOperator.id) {
+        throw new Error('Replacement operator must be different from the currently assigned operator.');
+      }
+
+      const now = new Date().toISOString();
+      const nextStatus: CrewAssignmentStatus = params.newStatus || 'Assigned';
+      const nextDesignation = (params.newDesignation || existing.designation).trim();
+      const orderType: AssignmentOrderType =
+        existing.orderType || (existing.transferOrderDocId ? 'transfer' : 'booking');
+      const orderDocId = getAssignmentOrderDocId(existing);
+      const orderNumber = getAssignmentOrderNumber(existing);
+      const customerOrStudioName = existing.customerName || existing.studioName;
+
+      const updatedAssignment = stripUndefined({
+        assignmentCode: existing.assignmentCode,
+        orderType,
+        orderDocId,
+        orderNumber,
+        customerName: customerOrStudioName,
+        transferOrderDocId: existing.transferOrderDocId,
+        transferOrderId: existing.transferOrderId,
+        workRequirementId: existing.workRequirementId,
+        eventId: existing.eventId,
+        eventName: existing.eventName,
+        studioName: existing.studioName,
+        orderWorkTitle: existing.orderWorkTitle,
+        staffId: params.newOperator.id,
+        staffCode: params.newOperator.staffCode,
+        staffName: params.newOperator.fullName,
+        staffMobile: params.newOperator.mobile,
+        designation: nextDesignation,
+        workType: existing.workType,
+        specificTask: existing.specificTask,
+        assignedDate: existing.assignedDate,
+        workDate: existing.workDate,
+        shift: existing.shift,
+        reportingTime: existing.reportingTime,
+        startTime: existing.startTime,
+        endTime: existing.endTime,
+        workLocation: existing.workLocation,
+        deadline: existing.deadline,
+        specialInstructions: existing.specialInstructions,
+        status: nextStatus,
+        staffRemarks: existing.staffRemarks,
+        chargeType: existing.chargeType,
+        agreedCharge: existing.agreedCharge,
+        paidCharge: existing.paidCharge,
+        remainingCharge: existing.remainingCharge,
+        initialOperatorId: existing.initialOperatorId || existing.staffId,
+        initialOperatorCode: existing.initialOperatorCode || existing.staffCode,
+        initialOperatorName: existing.initialOperatorName || existing.staffName,
+        initialAssignedAt: existing.initialAssignedAt || existing.createdAt,
+        previousOperatorId: existing.staffId,
+        previousOperatorName: existing.staffName,
+        previousStatus: existing.status,
+        replacedAt: now,
+        replacementReason: reason,
+        replacedBy: (params.replacedBy || 'Admin').trim(),
+        replacementCount: (existing.replacementCount || 0) + 1,
+        conflictOverridden: params.conflictOverridden ? true : existing.conflictOverridden,
+        conflictOverrideNote:
+          (params.conflictOverrideNote || '').trim() || existing.conflictOverrideNote,
+        createdAt: existing.createdAt,
+        updatedAt: now
+      });
+
+      const logPayload = stripUndefined({
+        logCode,
+        assignmentId: existing.id,
+        assignmentCode: existing.assignmentCode,
+        orderType,
+        orderDocId,
+        orderNumber,
+        customerOrStudioName,
+        workTitle: existing.orderWorkTitle,
+        workDate: existing.workDate,
+        reportingTime: existing.reportingTime,
+        designation: nextDesignation,
+        previousOperatorId: existing.staffId,
+        previousOperatorCode: existing.staffCode,
+        previousOperatorName: existing.staffName,
+        newOperatorId: params.newOperator.id,
+        newOperatorCode: params.newOperator.staffCode,
+        newOperatorName: params.newOperator.fullName,
+        previousStatus: existing.status,
+        newStatus: nextStatus,
+        replacementReason: reason,
+        replacedBy: (params.replacedBy || 'Admin').trim(),
+        replacedAt: now,
+        conflictOverridden: params.conflictOverridden ? true : undefined
+      });
+
+      transaction.set(assignmentRef, updatedAssignment);
+      transaction.set(logRef, logPayload);
+
+      return { id: logRef.id, ...logPayload } as OperatorReplacementLog;
+    });
+
+    return createdLog;
+  } catch (error: any) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('not found') ||
+        error.message.includes('different') ||
+        error.message.includes('required'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, 'operatorReplacementLogs');
   }
 }
 
@@ -3678,8 +4284,9 @@ export async function recordStaffPayment(input: {
       }
 
       if (expenseRef) {
+        const ordRefLabel = assignmentData ? getAssignmentOrderNumber(assignmentData) : '';
         const expTitle = assignmentData
-          ? `Crew Payment: ${input.staff.fullName} (${assignmentData.transferOrderId} • ${paymentCode})`
+          ? `Crew Payment: ${input.staff.fullName} (${ordRefLabel || assignmentData.assignmentCode} • ${paymentCode})`
           : `Staff Payment: ${input.staff.fullName} (${paymentCode})`;
         const expNotes = [
           input.chargeType,
@@ -3794,6 +4401,7 @@ export async function exportFullDatabaseBackup() {
     staffDesignations,
     staffMembers,
     crewAssignments,
+    operatorReplacementLogs,
     staffPayments
   ] = await Promise.all([
     getBusinessSettings(),
@@ -3815,13 +4423,14 @@ export async function exportFullDatabaseBackup() {
     getStaffDesignations(),
     getStaffMembers(),
     getCrewAssignments(),
+    getOperatorReplacementLogs(),
     getStaffPayments()
   ]);
 
   return {
     exportedAt: new Date().toISOString(),
     app: 'Shiv Studio & Printers Management',
-    version: '1.5',
+    version: '1.6',
     collections: {
       settings,
       customers,
@@ -3842,6 +4451,7 @@ export async function exportFullDatabaseBackup() {
       staffDesignations,
       staffMembers,
       crewAssignments,
+      operatorReplacementLogs,
       staffPayments
     }
   };

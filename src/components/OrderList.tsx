@@ -15,23 +15,42 @@ import {
   AlertCircle,
   Wallet,
   Package,
-  X
+  X,
+  Users
 } from 'lucide-react';
-import { Order, OrderStatus, OrderCategory } from '../types';
-import { deleteOrder, updateOrder } from '../dbService';
+import {
+  Order,
+  OrderStatus,
+  StaffMember,
+  StaffDesignation,
+  CrewAssignment,
+  OperatorReplacementLog
+} from '../types';
+import { deleteOrder, updateOrder, getAssignmentOrderDocId } from '../dbService';
 import { getInstallmentPaidAmount, getInstallmentRemaining } from '../utils/installmentUtils';
+import { OrderOperatorAssignmentsModal } from './operators/ReusableOperatorAssignment';
 
 interface OrderListProps {
   orders: Order[];
+  staffMembers?: StaffMember[];
+  designations?: StaffDesignation[];
+  crewAssignments?: CrewAssignment[];
+  operatorReplacementLogs?: OperatorReplacementLog[];
+  adminEmail?: string;
   onNewOrder: () => void;
   onEditOrder: (order: Order) => void;
   onSelectInvoice: (order: Order) => void;
   onCollectPayment?: (order: Order) => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void> | void;
 }
 
 export default function OrderList({ 
   orders, 
+  staffMembers = [],
+  designations = [],
+  crewAssignments = [],
+  operatorReplacementLogs = [],
+  adminEmail = 'Admin',
   onNewOrder, 
   onEditOrder, 
   onSelectInvoice,
@@ -43,6 +62,20 @@ export default function OrderList({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [viewingPackageOrder, setViewingPackageOrder] = useState<Order | null>(null);
   const [viewingInstallmentsOrder, setViewingInstallmentsOrder] = useState<Order | null>(null);
+  const [managingOperatorsOrder, setManagingOperatorsOrder] = useState<Order | null>(null);
+
+  const operatorsByOrderDocId = React.useMemo(() => {
+    const map = new Map<string, CrewAssignment[]>();
+    crewAssignments.forEach(a => {
+      if (a.status === 'Cancelled') return;
+      const docId = getAssignmentOrderDocId(a);
+      if (!docId) return;
+      const arr = map.get(docId) || [];
+      arr.push(a);
+      map.set(docId, arr);
+    });
+    return map;
+  }, [crewAssignments]);
 
   // Filter calculations
   const filteredOrders = orders.filter(o => {
@@ -180,6 +213,7 @@ export default function OrderList({
           ) : (
             filteredOrders.map((ord) => {
               const balance = ord.balancePayment;
+              const assignedOps = operatorsByOrderDocId.get(ord.id) || [];
               return (
                 <div key={ord.id} className="p-4 space-y-3 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -259,21 +293,48 @@ export default function OrderList({
                     </div>
                   </div>
 
-                  {ord.installments && ord.installments.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setViewingInstallmentsOrder(ord)}
-                      className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                      onClick={() => setManagingOperatorsOrder(ord)}
+                      className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-md cursor-pointer ${
+                        assignedOps.length > 0
+                          ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/50'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
                     >
-                      <Wallet className="h-3 w-3 shrink-0" />
+                      <Users className="h-3 w-3 shrink-0" />
                       <span>
-                        {ord.installmentPlanType === 'standard_50_40_10' ? '50-40-10' : 'Custom'} •{' '}
-                        {ord.installments.filter(i => i.status === 'Paid').length}/{ord.installments.length} Paid
+                        {assignedOps.length > 0
+                          ? `${assignedOps.length} Operator${assignedOps.length > 1 ? 's' : ''}: ${assignedOps.map(a => a.staffName).join(', ')}`
+                          : 'Assign Operator'}
                       </span>
                     </button>
-                  )}
+
+                    {ord.installments && ord.installments.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setViewingInstallmentsOrder(ord)}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                      >
+                        <Wallet className="h-3 w-3 shrink-0" />
+                        <span>
+                          {ord.installmentPlanType === 'standard_50_40_10' ? '50-40-10' : 'Custom'} •{' '}
+                          {ord.installments.filter(i => i.status === 'Paid').length}/{ord.installments.length} Paid
+                        </span>
+                      </button>
+                    )}
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setManagingOperatorsOrder(ord)}
+                      className="px-3 min-h-[38px] bg-sky-600 hover:bg-sky-700 text-white rounded-lg inline-flex items-center gap-1.5 text-[11px] font-bold cursor-pointer"
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      <span>Operators</span>
+                    </button>
                     {onCollectPayment && (
                       <button
                         type="button"
@@ -339,6 +400,7 @@ export default function OrderList({
               ) : (
                 filteredOrders.map((ord) => {
                   const balance = ord.balancePayment;
+                  const assignedOps = operatorsByOrderDocId.get(ord.id) || [];
                   return (
                     <tr key={ord.id} className="border-b border-slate-50 dark:border-slate-800/40 hover:bg-slate-50/40 dark:hover:bg-slate-800/25 transition-colors">
                       
@@ -379,6 +441,19 @@ export default function OrderList({
                           </button>
                         )}
                         <p className="text-[10px] text-slate-400 dark:text-slate-500 line-clamp-2 leading-snug">{ord.details}</p>
+                        {assignedOps.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setManagingOperatorsOrder(ord)}
+                            className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:underline cursor-pointer max-w-full"
+                            title={assignedOps.map(a => `${a.staffName} (${a.designation})`).join(', ')}
+                          >
+                            <Users className="h-3 w-3 shrink-0" />
+                            <span className="truncate max-w-[160px]">
+                              {assignedOps.length} Op: {assignedOps.map(a => a.staffName).join(', ')}
+                            </span>
+                          </button>
+                        )}
                       </td>
 
                       {/* 4. Target dates */}
@@ -439,7 +514,16 @@ export default function OrderList({
                       </td>
 
                       {/* 7. Action items */}
-                      <td className="py-3.5 px-4 text-right space-x-1" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3.5 px-4 text-right space-x-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          id={`assign-operators-btn-${ord.id}`}
+                          type="button"
+                          onClick={() => setManagingOperatorsOrder(ord)}
+                          className="p-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg transition-colors border border-sky-500/20 inline-flex items-center cursor-pointer"
+                          title="Assign / Replace Operators"
+                        >
+                          <Users className="h-3.5 w-3.5" />
+                        </button>
                         {onCollectPayment && (
                           <button
                             id={`collect-payment-btn-${ord.id}`}
@@ -655,6 +739,26 @@ export default function OrderList({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Order Operators Assignment & Replacement Modal */}
+      {managingOperatorsOrder && (
+        <OrderOperatorAssignmentsModal
+          orderType="booking"
+          orderDocId={managingOperatorsOrder.id}
+          orderNumber={managingOperatorsOrder.orderId}
+          partnerOrCustomerName={managingOperatorsOrder.customerName}
+          orderWorkTitle={managingOperatorsOrder.serviceType}
+          defaultWorkDate={managingOperatorsOrder.orderDate}
+          defaultDeadline={managingOperatorsOrder.deliveryDate}
+          operators={staffMembers}
+          designations={designations}
+          allAssignments={crewAssignments}
+          replacementLogs={operatorReplacementLogs}
+          adminEmail={adminEmail}
+          onClose={() => setManagingOperatorsOrder(null)}
+          onRefresh={onRefresh}
+        />
       )}
 
     </div>

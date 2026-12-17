@@ -22,7 +22,12 @@ import {
   TransferWorkRequirement,
   TransferWorkStatus
 } from '../../types';
-import { findCrewScheduleConflicts, updateTransferWorkRequirementStatus } from '../../dbService';
+import {
+  findCrewScheduleConflicts,
+  getAssignmentOrderDocId,
+  getAssignmentOrderNumber,
+  updateTransferWorkRequirementStatus
+} from '../../dbService';
 import {
   TRANSFER_WORK_STATUSES,
   formatScheduleTimeSummary,
@@ -142,11 +147,13 @@ export default function TransferOrderScheduleView({
       coverage.linkedAssignments.forEach(ca => {
         const res = findCrewScheduleConflicts(crewAssignments, {
           staffId: ca.staffId,
+          orderDocId: order.id,
           transferOrderDocId: order.id,
           workRequirementId: req.id,
           workDate: ca.workDate || scheduleDate,
           deadline: ca.deadline || req.deliveryDeadline,
           shift: ca.shift,
+          reportingTime: ca.reportingTime || req.reportingTime,
           startTime: ca.startTime || req.startTime,
           endTime: ca.endTime || req.endTime,
           excludeAssignmentId: ca.id
@@ -154,7 +161,7 @@ export default function TransferOrderScheduleView({
         res.differentOrderConflicts.forEach(conf => {
           overlapWarnings.push({
             staffName: ca.staffName,
-            conflictingOrderId: conf.transferOrderId
+            conflictingOrderId: getAssignmentOrderNumber(conf) || 'Order'
           });
         });
       });
@@ -189,16 +196,18 @@ export default function TransferOrderScheduleView({
       if ((reqCountByOrder.get(order.id) || 0) > 0) return;
 
       const linkedAssignments = crewAssignments.filter(
-        a => a.transferOrderDocId === order.id && a.status !== 'Cancelled'
+        a => getAssignmentOrderDocId(a) === order.id && a.status !== 'Cancelled'
       );
       const overlapWarnings: Array<{ staffName: string; conflictingOrderId: string }> = [];
       linkedAssignments.forEach(ca => {
         const res = findCrewScheduleConflicts(crewAssignments, {
           staffId: ca.staffId,
+          orderDocId: order.id,
           transferOrderDocId: order.id,
           workDate: ca.workDate,
           deadline: ca.deadline,
           shift: ca.shift,
+          reportingTime: ca.reportingTime,
           startTime: ca.startTime,
           endTime: ca.endTime,
           excludeAssignmentId: ca.id
@@ -206,7 +215,7 @@ export default function TransferOrderScheduleView({
         res.differentOrderConflicts.forEach(conf => {
           overlapWarnings.push({
             staffName: ca.staffName,
-            conflictingOrderId: conf.transferOrderId
+            conflictingOrderId: getAssignmentOrderNumber(conf) || 'Order'
           });
         });
       });

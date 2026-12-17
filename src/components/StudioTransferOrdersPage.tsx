@@ -26,6 +26,7 @@ import {
   BusinessSettings,
   CrewAssignment,
   ExternalStudio,
+  OperatorReplacementLog,
   StaffDesignation,
   StaffMember,
   TransferOrder,
@@ -37,15 +38,17 @@ import {
   TransferServiceItem,
   TransferWorkRequirement
 } from '../types';
+import { getAssignmentOrderDocId } from '../dbService';
 import TransferOrderForm from './TransferOrderForm';
 import TransferOrderDetails, {
   getPaymentBadgeClass,
   getStatusBadgeClass
 } from './TransferOrderDetails';
-import StudioDirectory from './StudioDirectory';
 import TransferOrderReceiptView from './TransferOrderReceiptView';
 import TransferOrderScheduleView from './transfer/TransferOrderScheduleView';
 import TransferCategoryManager from './transfer/TransferCategoryManager';
+import StudioDirectory from './StudioDirectory';
+import OperatorDirectory from './operators/OperatorDirectory';
 
 interface StudioTransferOrdersPageProps {
   externalStudios: ExternalStudio[];
@@ -56,6 +59,8 @@ interface StudioTransferOrdersPageProps {
   designations?: StaffDesignation[];
   staffMembers?: StaffMember[];
   crewAssignments?: CrewAssignment[];
+  operatorReplacementLogs?: OperatorReplacementLog[];
+  adminEmail?: string;
   transferServiceCatalog?: TransferServiceItem[];
   transferOrderEvents?: TransferOrderEvent[];
   transferWorkRequirements?: TransferWorkRequirement[];
@@ -65,7 +70,7 @@ interface StudioTransferOrdersPageProps {
 }
 
 type DatePreset = 'all' | 'today' | 'week' | 'month' | 'custom';
-type ActiveSubTab = 'orders' | 'schedule' | 'categories' | 'directory';
+type ActiveSubTab = 'studios' | 'orders' | 'operators' | 'schedule' | 'categories';
 
 const WORK_CATEGORIES = [
   'Album Designing',
@@ -106,6 +111,8 @@ export default function StudioTransferOrdersPage({
   designations = [],
   staffMembers = [],
   crewAssignments = [],
+  operatorReplacementLogs = [],
+  adminEmail = 'Admin',
   transferServiceCatalog = [],
   transferOrderEvents = [],
   transferWorkRequirements = [],
@@ -118,6 +125,8 @@ export default function StudioTransferOrdersPage({
   const [editingOrder, setEditingOrder] = useState<TransferOrder | null>(null);
   const [preselectedStudioId, setPreselectedStudioId] = useState<string | undefined>(undefined);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [pendingStudioProfileId, setPendingStudioProfileId] = useState<string | null>(null);
+  const [openStudioCreateNonce, setOpenStudioCreateNonce] = useState(0);
   const [quickReceiptOrder, setQuickReceiptOrder] = useState<TransferOrder | null>(null);
   const [recentPaymentToast, setRecentPaymentToast] = useState<{
     order: TransferOrder;
@@ -152,8 +161,9 @@ export default function StudioTransferOrdersPage({
   const crewCountByOrder = useMemo(() => {
     const map = new Map<string, number>();
     crewAssignments.forEach(a => {
-      if (a.status !== 'Cancelled') {
-        map.set(a.transferOrderDocId, (map.get(a.transferOrderDocId) || 0) + 1);
+      const ordId = getAssignmentOrderDocId(a);
+      if (ordId && a.status !== 'Cancelled') {
+        map.set(ordId, (map.get(ordId) || 0) + 1);
       }
     });
     return map;
@@ -343,9 +353,21 @@ export default function StudioTransferOrdersPage({
   };
 
   const openNewOrderForm = (studioId?: string) => {
+    setSubTab('orders');
+    setSelectedOrderId(null);
     setEditingOrder(null);
     setPreselectedStudioId(studioId);
     setShowForm(true);
+  };
+
+  const openRegisterStudio = () => {
+    setShowForm(false);
+    setEditingOrder(null);
+    setPreselectedStudioId(undefined);
+    setSelectedOrderId(null);
+    setPendingStudioProfileId(null);
+    setSubTab('studios');
+    setOpenStudioCreateNonce((n) => n + 1);
   };
 
   // Render Add / Edit Form
@@ -366,6 +388,9 @@ export default function StudioTransferOrdersPage({
           setShowForm(false);
           setEditingOrder(null);
           setPreselectedStudioId(undefined);
+        }}
+        onStudioCreated={async () => {
+          await onRefresh();
         }}
         onSaved={async (result) => {
           await onRefresh();
@@ -420,6 +445,8 @@ export default function StudioTransferOrdersPage({
           staffMembers={staffMembers}
           designations={designations}
           crewAssignments={crewAssignments}
+          operatorReplacementLogs={operatorReplacementLogs}
+          adminEmail={adminEmail}
           events={transferOrderEvents}
           workRequirements={transferWorkRequirements}
           serviceCatalog={transferServiceCatalog}
@@ -430,6 +457,12 @@ export default function StudioTransferOrdersPage({
           onEdit={(ord) => {
             setEditingOrder(ord);
             setShowForm(true);
+          }}
+          onOpenStudioProfile={(studioId) => {
+            setSelectedOrderId(null);
+            setRecentPaymentToast(null);
+            setSubTab('studios');
+            setPendingStudioProfileId(studioId);
           }}
           onRefresh={onRefresh}
           onDeleted={async () => {
@@ -443,93 +476,146 @@ export default function StudioTransferOrdersPage({
 
   return (
     <div className="space-y-6">
-      {/* Module Header & Sub-Navigation */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
-              <ArrowLeftRight className="h-5 w-5 sm:h-6 sm:w-6" />
-            </span>
-            <span className="truncate">Studio Transfer Orders</span>
-          </h1>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
-            Receive, track, complete, deliver, and collect payments on B2B work from partner studios &amp; printing shops
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 min-w-0">
-          <div className="flex items-center overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-1 rounded-xl gap-0.5 max-w-full">
-            <button
-              type="button"
-              onClick={() => setSubTab('orders')}
-              className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[38px] ${
-                subTab === 'orders'
-                  ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" />
-              <span>Transfer Orders</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('schedule')}
-              className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[38px] ${
-                subTab === 'schedule'
-                  ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              <span>Calendar &amp; Schedule</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('categories')}
-              className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[38px] ${
-                subTab === 'categories'
-                  ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <FolderKanban className="h-3.5 w-3.5" />
-              <span>Categories &amp; Services</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('directory')}
-              className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[38px] ${
-                subTab === 'directory'
-                  ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Building2 className="h-3.5 w-3.5" />
-              <span>Studio Directory ({externalStudios.length})</span>
-            </button>
+      {/* Module Header & Two Separate Action Buttons */}
+      <div className="space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
+              <span className="p-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
+                <ArrowLeftRight className="h-5 w-5 sm:h-6 sm:w-6" />
+              </span>
+              <span className="truncate">Studio Transfer Orders</span>
+            </h1>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
+              Manage registered partner studios, receive multi-service B2B orders, track crew &amp; collect payments
+            </p>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-2.5 shrink-0">
+            <button
+              id="sto-register-studio-btn"
+              type="button"
+              onClick={openRegisterStudio}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer min-h-[42px] shrink-0"
+            >
+              <Building2 className="h-4 w-4" />
+              <span>Register Studio</span>
+            </button>
+
+            <button
+              id="sto-new-transfer-order-btn"
+              type="button"
+              onClick={() => openNewOrderForm()}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer min-h-[42px] shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Transfer Order</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-Navigation Tabs */}
+        <div className="flex items-center overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-1.5 rounded-2xl gap-1 max-w-full shadow-xs">
           <button
+            id="sto-tab-studios"
             type="button"
-            onClick={() => openNewOrderForm()}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer min-h-[42px] shrink-0"
+            onClick={() => setSubTab('studios')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[40px] ${
+              subTab === 'studios'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
           >
-            <Plus className="h-4 w-4" />
-            <span>New Transfer Order</span>
+            <Building2 className="h-3.5 w-3.5 shrink-0" />
+            <span>Registered Studios ({externalStudios.length})</span>
+          </button>
+
+          <button
+            id="sto-tab-orders"
+            type="button"
+            onClick={() => setSubTab('orders')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[40px] ${
+              subTab === 'orders'
+                ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+            <span>Transfer Orders ({transferOrders.length})</span>
+          </button>
+
+          <button
+            id="sto-tab-operators"
+            type="button"
+            onClick={() => setSubTab('operators')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[40px] ${
+              subTab === 'operators'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5 shrink-0" />
+            <span>Operators ({staffMembers.length})</span>
+          </button>
+
+          <button
+            id="sto-tab-schedule"
+            type="button"
+            onClick={() => setSubTab('schedule')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[40px] ${
+              subTab === 'schedule'
+                ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+            <span>Calendar &amp; Schedule</span>
+          </button>
+
+          <button
+            id="sto-tab-categories"
+            type="button"
+            onClick={() => setSubTab('categories')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer min-h-[40px] ${
+              subTab === 'categories'
+                ? 'bg-amber-500 text-white shadow-xs dark:bg-indigo-600'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FolderKanban className="h-3.5 w-3.5 shrink-0" />
+            <span>Categories &amp; Services</span>
           </button>
         </div>
       </div>
 
-      {subTab === 'directory' ? (
+      {subTab === 'studios' ? (
         <StudioDirectory
+          embedded
           studios={externalStudios}
           transferOrders={transferOrders}
+          transferOrderPayments={transferOrderPayments}
+          transferWorkRequirements={transferWorkRequirements}
+          initialSelectedStudioId={pendingStudioProfileId}
+          onClearInitialStudio={() => setPendingStudioProfileId(null)}
+          openCreateNonce={openStudioCreateNonce}
           onRefresh={onRefresh}
           onOpenOrder={(ord) => {
             setSelectedOrderId(ord.id);
             setSubTab('orders');
           }}
           onNewOrderForStudio={(studioId) => openNewOrderForm(studioId)}
+        />
+      ) : subTab === 'operators' ? (
+        <OperatorDirectory
+          operators={staffMembers}
+          designations={designations}
+          assignments={crewAssignments}
+          replacementLogs={operatorReplacementLogs}
+          onRefresh={onRefresh}
+          onOpenTransferOrder={(orderDocId) => {
+            setSelectedOrderId(orderDocId);
+            setSubTab('orders');
+          }}
         />
       ) : subTab === 'schedule' ? (
         <TransferOrderScheduleView

@@ -25,7 +25,8 @@ import {
   MessageCircle,
   RefreshCw,
   Users,
-  AlertTriangle
+  AlertTriangle,
+  ArrowRight
 } from 'lucide-react';
 import {
   BusinessSettings,
@@ -44,6 +45,7 @@ import {
   StaffDesignation,
   CrewAssignment,
   CrewAssignmentStatus,
+  OperatorReplacementLog,
   TransferCrewRoleNeed
 } from '../types';
 import {
@@ -54,6 +56,8 @@ import {
   updateCrewAssignmentStatus,
   deleteCrewAssignment,
   findCrewScheduleConflicts,
+  getAssignmentOrderDocId,
+  getAssignmentOrderNumber,
   addTransferWorkRequirement,
   updateTransferWorkRequirement,
   updateTransferWorkRequirementStatus,
@@ -63,10 +67,13 @@ import {
 import TransferOrderReceiptView from './TransferOrderReceiptView';
 import {
   CREW_ASSIGNMENT_STATUSES,
-  CrewAssignmentModal,
   StaffPaymentModal,
   getAssignmentStatusClass
 } from './crew/CrewShared';
+import {
+  UniversalOperatorAssignmentModal,
+  ReplaceOperatorModal
+} from './operators/ReusableOperatorAssignment';
 import {
   TRANSFER_WORK_STATUSES,
   formatScheduleTimeSummary,
@@ -86,8 +93,11 @@ interface TransferOrderDetailsProps {
   staffMembers?: StaffMember[];
   designations?: StaffDesignation[];
   crewAssignments?: CrewAssignment[];
+  operatorReplacementLogs?: OperatorReplacementLog[];
+  adminEmail?: string;
   onBack: () => void;
   onEdit: (order: TransferOrder) => void;
+  onOpenStudioProfile?: (studioId: string) => void;
   onRefresh: () => Promise<void> | void;
   onDeleted: () => void;
 }
@@ -148,8 +158,11 @@ export default function TransferOrderDetails({
   staffMembers = [],
   designations = [],
   crewAssignments = [],
+  operatorReplacementLogs = [],
+  adminEmail = 'Admin',
   onBack,
   onEdit,
+  onOpenStudioProfile,
   onRefresh,
   onDeleted
 }: TransferOrderDetailsProps) {
@@ -157,10 +170,11 @@ export default function TransferOrderDetails({
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  // Crew Assignment & Payment Modals
+  // Crew Assignment, Replacement & Payment Modals
   const [showCrewModal, setShowCrewModal] = useState(false);
   const [editingCrewAssignment, setEditingCrewAssignment] = useState<CrewAssignment | null>(null);
   const [crewModalRequirement, setCrewModalRequirement] = useState<TransferWorkRequirement | null>(null);
+  const [replacingAssignment, setReplacingAssignment] = useState<CrewAssignment | null>(null);
   const [payingAssignment, setPayingAssignment] = useState<CrewAssignment | null>(null);
 
   // Quick Add/Edit Work Requirement Modal
@@ -232,9 +246,17 @@ export default function TransferOrderDetails({
   const orderCrewAssignments = useMemo(
     () =>
       crewAssignments
-        .filter(a => a.transferOrderDocId === order.id)
+        .filter(a => getAssignmentOrderDocId(a) === order.id)
         .sort((a, b) => (a.workDate || a.assignedDate || '').localeCompare(b.workDate || b.assignedDate || '')),
     [crewAssignments, order.id]
+  );
+
+  const orderReplacementLogs = useMemo(
+    () =>
+      operatorReplacementLogs
+        .filter(l => l.orderDocId === order.id)
+        .sort((a, b) => b.replacedAt.localeCompare(a.replacedAt)),
+    [operatorReplacementLogs, order.id]
   );
 
   const orderEvents = useMemo(
@@ -631,51 +653,78 @@ export default function TransferOrderDetails({
                   <span>Studio Information</span>
                 </h3>
                 {matchedStudio && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                    {matchedStudio.studioCode}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      {matchedStudio.studioCode}
+                    </span>
+                    {matchedStudio.status === 'Inactive' && (
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                        Inactive
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
               <div>
-                <p className="text-base font-extrabold text-slate-900 dark:text-white break-words">{order.studioName}</p>
-                {order.contactPerson && (
+                <p className="text-base font-extrabold text-slate-900 dark:text-white break-words">
+                  {matchedStudio?.studioName || order.studioName}
+                </p>
+                {(matchedStudio?.ownerName || matchedStudio?.contactPerson || order.contactPerson) && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5 mt-1">
                     <User className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className="truncate">{order.contactPerson}</span>
+                    <span className="truncate">
+                      {matchedStudio?.ownerName
+                        ? `${matchedStudio.ownerName}${matchedStudio.contactPerson && matchedStudio.contactPerson !== matchedStudio.ownerName ? ` (Contact: ${matchedStudio.contactPerson})` : ''}`
+                        : matchedStudio?.contactPerson || order.contactPerson}
+                    </span>
                   </p>
                 )}
-                {order.mobile && (
+                {(matchedStudio?.mobile || order.mobile) && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5 mt-1">
                     <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <a href={`tel:${order.mobile}`} className="hover:underline font-semibold">
-                      {order.mobile}
+                    <a href={`tel:${matchedStudio?.mobile || order.mobile}`} className="hover:underline font-semibold">
+                      {matchedStudio?.mobile || order.mobile}
                     </a>
                   </p>
                 )}
-                {order.address && (
+                {(matchedStudio?.city || matchedStudio?.address || order.address) && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-1.5 mt-1">
                     <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span className="break-words">{order.address}</span>
+                    <span className="break-words">
+                      {[matchedStudio?.address || order.address, matchedStudio?.city].filter(Boolean).join(', ')}
+                    </span>
                   </p>
                 )}
               </div>
-              {order.studioNotes && (
+              {(order.studioNotes || matchedStudio?.notes) && (
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                   <span className="font-bold text-slate-700 dark:text-slate-300">Studio Notes: </span>
-                  {order.studioNotes}
+                  {order.studioNotes || matchedStudio?.notes}
                 </div>
               )}
-              {whatsappHref && (
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors"
-                >
-                  <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>Send WhatsApp Update</span>
-                </a>
-              )}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {matchedStudio && onOpenStudioProfile && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStudioProfile(matchedStudio.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    <span>Open Studio Profile</span>
+                  </button>
+                )}
+                {whatsappHref && (
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>Send WhatsApp Update</span>
+                  </a>
+                )}
+              </div>
             </div>
 
             {/* Order Specs & Deadline */}
@@ -1152,16 +1201,21 @@ export default function TransferOrderDetails({
                 {orderCrewAssignments.map((ca) => {
                   const conflictInfo = findCrewScheduleConflicts(crewAssignments, {
                     staffId: ca.staffId,
+                    orderDocId: order.id,
                     transferOrderDocId: order.id,
                     workRequirementId: ca.workRequirementId,
                     workDate: ca.workDate,
                     deadline: ca.deadline,
                     shift: ca.shift,
+                    reportingTime: ca.reportingTime,
                     startTime: ca.startTime,
                     endTime: ca.endTime,
                     excludeAssignmentId: ca.id
                   });
                   const hasConflict = conflictInfo.differentOrderConflicts.length > 0;
+                  const firstConflictOrderNo = conflictInfo.differentOrderConflicts[0]
+                    ? getAssignmentOrderNumber(conflictInfo.differentOrderConflicts[0])
+                    : '';
 
                   return (
                     <div
@@ -1183,13 +1237,18 @@ export default function TransferOrderDetails({
                             <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                               {ca.workType}
                             </span>
+                            {ca.replacedAt && ca.previousOperatorName && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                                Replaced {ca.previousOperatorName}
+                              </span>
+                            )}
                             {hasConflict && (
                               <span
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-                                title={`Overlap with ${conflictInfo.differentOrderConflicts.map(c => c.transferOrderId).join(', ')}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300"
+                                title={`Overlap with ${conflictInfo.differentOrderConflicts.map(c => getAssignmentOrderNumber(c)).join(', ')}`}
                               >
                                 <AlertTriangle className="h-3 w-3" />
-                                Overlap ({conflictInfo.differentOrderConflicts[0]?.transferOrderId})
+                                Overlap ({firstConflictOrderNo})
                               </span>
                             )}
                           </div>
@@ -1216,6 +1275,18 @@ export default function TransferOrderDetails({
                               </option>
                             ))}
                           </select>
+
+                          {ca.status !== 'Cancelled' && ca.status !== 'Completed' && (
+                            <button
+                              type="button"
+                              onClick={() => setReplacingAssignment(ca)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 text-[11px] font-extrabold cursor-pointer"
+                              title="Emergency Replace Operator"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              <span>Replace</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -1287,6 +1358,60 @@ export default function TransferOrderDetails({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {(orderCrewAssignments.length > 0 || orderReplacementLogs.length > 0) && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <History className="h-3.5 w-3.5 text-amber-500" />
+                  <span>Operator Assignment &amp; Replacement History</span>
+                </h4>
+                <div className="space-y-2">
+                  {orderCrewAssignments.map(ca => (
+                    <div
+                      key={`hist_${ca.id}`}
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-200/70 dark:border-slate-800 text-[11px] flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div>
+                        <span className="font-bold text-slate-800 dark:text-white">
+                          {ca.assignmentCode} ({ca.designation}):
+                        </span>{' '}
+                        Initial: <strong>{ca.initialOperatorName || ca.staffName}</strong> ({ca.assignedDate}) →
+                        Current: <strong className="text-sky-600 dark:text-sky-400">{ca.staffName}</strong>
+                      </div>
+                      <span className="font-extrabold text-slate-600 dark:text-slate-300">
+                        Status: {ca.status}
+                      </span>
+                    </div>
+                  ))}
+                  {orderReplacementLogs.map(log => (
+                    <div
+                      key={log.id}
+                      className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 text-[11px] space-y-0.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <span>{log.previousOperatorName}</span>
+                          <ArrowRight className="h-3.5 w-3.5 text-amber-600" />
+                          <span className="text-emerald-700 dark:text-emerald-400">{log.newOperatorName}</span>
+                          <span className="text-slate-400 font-mono">({log.logCode})</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(log.replacedAt).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-300">
+                        Reason: <strong>{log.replacementReason}</strong> • Previous status: {log.previousStatus} • Replaced by: {log.replacedBy}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -1793,11 +1918,18 @@ export default function TransferOrderDetails({
         />
       )}
 
-      {/* Crew Assignment Add / Edit Modal */}
+      {/* Smart Operator Assignment Add / Edit Modal */}
       {showCrewModal && (
-        <CrewAssignmentModal
-          order={order}
-          staffMembers={staffMembers}
+        <UniversalOperatorAssignmentModal
+          orderType="transfer"
+          orderDocId={order.id}
+          orderNumber={order.transferOrderId}
+          partnerOrCustomerName={order.studioName}
+          orderWorkTitle={order.workTitle}
+          defaultWorkDate={order.orderDate}
+          defaultDeadline={order.deliveryDate}
+          defaultWorkLocation={order.address}
+          operators={staffMembers}
           designations={designations}
           allAssignments={crewAssignments}
           editingAssignment={editingCrewAssignment}
@@ -1813,9 +1945,24 @@ export default function TransferOrderDetails({
             await onRefresh();
             setBannerSuccess(
               editingCrewAssignment
-                ? 'Crew assignment updated.'
-                : 'Crew member assigned to transfer order.'
+                ? 'Operator assignment updated.'
+                : 'Operator assigned to transfer order.'
             );
+          }}
+        />
+      )}
+
+      {/* Emergency Operator Replacement Modal */}
+      {replacingAssignment && (
+        <ReplaceOperatorModal
+          assignment={replacingAssignment}
+          operators={staffMembers}
+          allAssignments={crewAssignments}
+          adminEmail={adminEmail}
+          onClose={() => setReplacingAssignment(null)}
+          onReplaced={async msg => {
+            await onRefresh();
+            setBannerSuccess(msg);
           }}
         />
       )}

@@ -22,7 +22,6 @@ import {
   FileCheck2,
   Zap,
   ArrowLeftRight,
-  UserCheck,
   PanelLeftClose,
   PanelLeftOpen
 } from 'lucide-react';
@@ -82,7 +81,6 @@ export default function Layout({
     { id: 'packages', label: 'Packages', icon: Package },
     { id: 'orders', label: 'Orders & Booking', icon: ShoppingCart },
     { id: 'transferOrders', label: 'Studio Transfer Orders', icon: ArrowLeftRight },
-    { id: 'teamCrew', label: 'Team & Crew', icon: UserCheck },
     { id: 'invoices', label: 'Invoices', icon: FileText },
     { id: 'expenses', label: 'Expense Tracker', icon: ReceiptIndianRupee },
     { id: 'reports', label: 'Reports & P&L', icon: TrendingUp },

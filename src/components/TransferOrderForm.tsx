@@ -16,7 +16,11 @@ import {
   Users,
   AlertTriangle,
   Save,
-  CheckCircle2
+  CheckCircle2,
+  Search,
+  Phone,
+  MapPin,
+  User
 } from 'lucide-react';
 import {
   CrewAssignment,
@@ -43,7 +47,10 @@ import {
   addTransferWorkRequirement,
   deleteTransferOrderEvent,
   deleteTransferWorkRequirement,
+  evaluateOperatorForSlot,
   findCrewScheduleConflicts,
+  getAssignmentOrderDocId,
+  getAssignmentOrderNumber,
   syncTransferOrderCountsAndTotals,
   updateTransferOrder,
   updateTransferOrderEvent,
@@ -51,6 +58,7 @@ import {
 } from '../dbService';
 import { CREW_CHARGE_TYPES, CREW_WORK_TYPES, getAssignmentStatusClass } from './crew/CrewShared';
 import { TRANSFER_WORK_STATUSES, getTransferWorkStatusClass } from './transfer/transferUtils';
+import StudioRegistrationForm from './studio/StudioRegistrationForm';
 
 interface DraftEventRow {
   localId: string;
@@ -118,6 +126,7 @@ interface TransferOrderFormProps {
   designations?: StaffDesignation[];
   allCrewAssignments?: CrewAssignment[];
   onClose: () => void;
+  onStudioCreated?: (studio: ExternalStudio) => Promise<void> | void;
   onSaved: (result: { order: TransferOrder | null; initialPayment?: TransferOrderPayment }) => void;
 }
 
@@ -215,6 +224,7 @@ export default function TransferOrderForm({
   designations = [],
   allCrewAssignments = [],
   onClose,
+  onStudioCreated,
   onSaved
 }: TransferOrderFormProps) {
   const todayStr = new Date().toISOString().split('T')[0];
@@ -246,29 +256,67 @@ export default function TransferOrderForm({
     return `${prefix}${String(nextNum).padStart(3, '0')}`;
   }, [editingOrder, existingOrders]);
 
-  const initialStudio = useMemo(() => {
-    if (editingOrder) return externalStudios.find(s => s.id === editingOrder.studioId) || null;
-    if (preselectedStudioId) return externalStudios.find(s => s.id === preselectedStudioId) || null;
-    return null;
-  }, [editingOrder, externalStudios, preselectedStudioId]);
+  const [extraCreatedStudios, setExtraCreatedStudios] = useState<ExternalStudio[]>([]);
+  const [studioSearch, setStudioSearch] = useState('');
+  const [showRegisterStudioModal, setShowRegisterStudioModal] = useState(false);
 
-  // SECTION 1: External Studio Details & Order Dates
-  const [studioMode, setStudioMode] = useState<'existing' | 'new'>(
-    editingOrder || preselectedStudioId || externalStudios.length > 0 ? 'existing' : 'new'
-  );
+  const mergedStudios = useMemo(() => {
+    const map = new Map<string, ExternalStudio>();
+    externalStudios.forEach(s => map.set(s.id, s));
+    extraCreatedStudios.forEach(s => {
+      if (!map.has(s.id)) map.set(s.id, s);
+    });
+    return Array.from(map.values());
+  }, [externalStudios, extraCreatedStudios]);
+
+  const initialStudio = useMemo(() => {
+    if (editingOrder) return mergedStudios.find(s => s.id === editingOrder.studioId) || null;
+    if (preselectedStudioId) return mergedStudios.find(s => s.id === preselectedStudioId) || null;
+    return null;
+  }, [editingOrder, mergedStudios, preselectedStudioId]);
+
+  // SECTION 1: Registered Partner Studio & Order Dates
   const [selectedStudioId, setSelectedStudioId] = useState(
     editingOrder?.studioId || preselectedStudioId || ''
   );
+  const selectedStudioRecord = useMemo(
+    () => mergedStudios.find(s => s.id === selectedStudioId) || null,
+    [mergedStudios, selectedStudioId]
+  );
+
+  const selectableStudios = useMemo(() => {
+    const q = studioSearch.trim().toLowerCase();
+    return mergedStudios.filter(st => {
+      const isActive = st.status !== 'Inactive';
+      const isCurrentlySelected = st.id === selectedStudioId;
+      if (!isActive && !isCurrentlySelected) return false;
+      if (!q) return true;
+      const hay = [
+        st.studioCode,
+        st.studioName,
+        st.ownerName || '',
+        st.contactPerson,
+        st.mobile,
+        st.whatsapp || '',
+        st.city || '',
+        st.address
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [mergedStudios, studioSearch, selectedStudioId]);
+
   const [studioName, setStudioName] = useState(
-    editingOrder?.studioName || initialStudio?.studioName || ''
+    initialStudio?.studioName || editingOrder?.studioName || ''
   );
   const [contactPerson, setContactPerson] = useState(
-    editingOrder?.contactPerson || initialStudio?.contactPerson || ''
+    initialStudio?.contactPerson || editingOrder?.contactPerson || ''
   );
-  const [mobile, setMobile] = useState(editingOrder?.mobile || initialStudio?.mobile || '');
-  const [address, setAddress] = useState(editingOrder?.address || initialStudio?.address || '');
+  const [mobile, setMobile] = useState(initialStudio?.mobile || editingOrder?.mobile || '');
+  const [address, setAddress] = useState(initialStudio?.address || editingOrder?.address || '');
   const [studioNotes, setStudioNotes] = useState(
-    editingOrder?.studioNotes || initialStudio?.notes || ''
+    initialStudio?.notes || editingOrder?.studioNotes || ''
   );
   const [orderDate, setOrderDate] = useState(editingOrder?.orderDate || todayStr);
   const [deliveryDate, setDeliveryDate] = useState(editingOrder?.deliveryDate || todayStr);
@@ -415,7 +463,7 @@ export default function TransferOrderForm({
   const existingOrderCrew = useMemo(
     () =>
       editingOrder
-        ? allCrewAssignments.filter(a => a.transferOrderDocId === editingOrder.id)
+        ? allCrewAssignments.filter(a => getAssignmentOrderDocId(a) === editingOrder.id)
         : [],
     [editingOrder, allCrewAssignments]
   );
@@ -473,29 +521,17 @@ export default function TransferOrderForm({
     Math.round((numericTotal - numericAdvance) * 100) / 100
   );
 
-  // Studio Selection Handlers
-  const handleSelectStudio = (studioId: string) => {
+  // Studio Selection Handler
+  const handleSelectStudio = (studioId: string, overrideRecord?: ExternalStudio) => {
     setSelectedStudioId(studioId);
-    const st = externalStudios.find(s => s.id === studioId);
+    const st = overrideRecord || mergedStudios.find(s => s.id === studioId);
     if (st) {
       setStudioName(st.studioName);
-      setContactPerson(st.contactPerson || '');
+      setContactPerson(st.contactPerson || st.ownerName || '');
       setMobile(st.mobile || '');
-      setAddress(st.address || '');
+      setAddress([st.address, st.city].filter(Boolean).join(', '));
       setStudioNotes(st.notes || '');
-    } else {
-      setStudioName('');
-      setContactPerson('');
-      setMobile('');
-      setAddress('');
-      setStudioNotes('');
-    }
-  };
-
-  const handleSwitchStudioMode = (mode: 'existing' | 'new') => {
-    setStudioMode(mode);
-    if (mode === 'new') {
-      setSelectedStudioId('');
+    } else if (!isEditing) {
       setStudioName('');
       setContactPerson('');
       setMobile('');
@@ -798,12 +834,12 @@ export default function TransferOrderForm({
   const persistOrder = async (asDraft: boolean) => {
     setError(null);
 
-    if (studioMode === 'existing' && !selectedStudioId && !isEditing) {
-      setError('Please select an existing studio or switch to "Add New Studio".');
+    if (!selectedStudioId && !isEditing) {
+      setError('Please select a registered Partner Studio or click "Register New Studio" first.');
       return;
     }
     if (!studioName.trim()) {
-      setError('Studio Name is required.');
+      setError('Please select a valid Partner Studio.');
       return;
     }
 
@@ -948,8 +984,8 @@ export default function TransferOrderForm({
         };
       } else {
         const res = await addTransferOrder({
-          studioId: studioMode === 'existing' ? selectedStudioId : undefined,
-          createNewStudio: studioMode === 'new',
+          studioId: selectedStudioId,
+          createNewStudio: false,
           studioName: savedStudioName,
           contactPerson,
           mobile,
@@ -1148,10 +1184,11 @@ export default function TransferOrderForm({
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-xs"
-    >
+    <>
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-xs"
+      >
       {/* Top Form Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
         <div className="min-w-0">
@@ -1199,45 +1236,45 @@ export default function TransferOrderForm({
             <div className="min-w-0">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
                 <Building2 className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                <span>External Studio Details</span>
+                <span>Registered Partner Studio &amp; Order Schedule</span>
               </h4>
               <p className="text-[11px] text-slate-400 font-normal">
-                Partner studio details, order received date, overall deadline, and priority
+                Select a registered studio from Studio Directory or register a new studio once to link orders.
               </p>
             </div>
           </div>
 
-          {!isEditing && (
-            <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => handleSwitchStudioMode('existing')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer text-center min-h-[34px] ${
-                  studioMode === 'existing'
-                    ? 'bg-amber-500 text-white dark:bg-indigo-600'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Select Saved Studio
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchStudioMode('new')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer min-h-[34px] ${
-                  studioMode === 'new'
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                <span>Add New Studio</span>
-              </button>
-            </div>
-          )}
+          <button
+            id="sto-register-studio-shortcut"
+            type="button"
+            onClick={() => setShowRegisterStudioModal(true)}
+            className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer min-h-[38px] shrink-0"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            <span>Register New Studio</span>
+          </button>
         </div>
 
-        {studioMode === 'existing' && (
-          <div>
+        {/* Searchable Registered Studio Selector */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-5">
+            <label htmlFor="sto-studio-search" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
+              Search Registered Studio
+            </label>
+            <div className="relative">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
+              <input
+                id="sto-studio-search"
+                type="text"
+                placeholder="Type studio name, code, mobile or city..."
+                value={studioSearch}
+                onChange={e => setStudioSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-7">
             <label htmlFor="sto-existing-studio" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
               Partner Studio {!isEditing && <span className="text-red-500">*</span>}
             </label>
@@ -1245,60 +1282,83 @@ export default function TransferOrderForm({
               id="sto-existing-studio"
               value={selectedStudioId}
               onChange={e => handleSelectStudio(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white font-bold"
             >
-              <option value="">-- Choose Saved Studio ({externalStudios.length} available) --</option>
-              {externalStudios.map(st => (
+              <option value="">
+                -- Select Registered Studio ({selectableStudios.length} matching) --
+              </option>
+              {selectableStudios.map(st => (
                 <option key={st.id} value={st.id}>
-                  {st.studioName} {st.mobile ? `(${st.mobile})` : ''} — {st.studioCode}
+                  {st.studioName}
+                  {st.city ? ` — ${st.city}` : ''}
+                  {st.mobile ? ` (${st.mobile})` : ''} [{st.studioCode}]
+                  {st.status === 'Inactive' ? ' (Inactive)' : ''}
                 </option>
               ))}
             </select>
           </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="sto-studio-name" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              Studio Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="sto-studio-name"
-              type="text"
-              required
-              placeholder="e.g. Verma Digital Studio"
-              value={studioName}
-              onChange={e => setStudioName(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-            />
-          </div>
-          <div>
-            <label htmlFor="sto-contact-person" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              Contact Person
-            </label>
-            <input
-              id="sto-contact-person"
-              type="text"
-              placeholder="e.g. Rajesh Verma"
-              value={contactPerson}
-              onChange={e => setContactPerson(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-            />
-          </div>
-          <div>
-            <label htmlFor="sto-mobile" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              Mobile Number
-            </label>
-            <input
-              id="sto-mobile"
-              type="tel"
-              placeholder="e.g. 9876543210"
-              value={mobile}
-              onChange={e => setMobile(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-            />
-          </div>
         </div>
+
+        {/* Selected Studio Clean Contact Preview */}
+        {selectedStudioRecord ? (
+          <div className="bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-900/50 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-black text-[11px] px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
+                  {selectedStudioRecord.studioCode}
+                </span>
+                <span className="font-black text-sm text-slate-900 dark:text-white">
+                  {selectedStudioRecord.studioName}
+                </span>
+                {selectedStudioRecord.studioType && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
+                    {selectedStudioRecord.studioType}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {(selectedStudioRecord.ownerName || selectedStudioRecord.contactPerson) && (
+                  <span className="inline-flex items-center gap-1">
+                    <User className="h-3.5 w-3.5 text-slate-400" />
+                    {selectedStudioRecord.ownerName || selectedStudioRecord.contactPerson}
+                  </span>
+                )}
+                {selectedStudioRecord.mobile && (
+                  <span className="inline-flex items-center gap-1 tabular-nums font-bold text-slate-700 dark:text-slate-200">
+                    <Phone className="h-3.5 w-3.5 text-slate-400" />
+                    {selectedStudioRecord.mobile}
+                  </span>
+                )}
+                {(selectedStudioRecord.city || selectedStudioRecord.address) && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    {[selectedStudioRecord.address, selectedStudioRecord.city, selectedStudioRecord.state]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                )}
+              </div>
+              {selectedStudioRecord.notes && (
+                <p className="text-[11px] italic text-slate-500 dark:text-slate-400 pt-0.5">
+                  Note: {selectedStudioRecord.notes}
+                </p>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold shrink-0 self-start sm:self-center">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Linked Studio</span>
+            </span>
+          </div>
+        ) : isEditing && studioName ? (
+          <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3 text-xs text-amber-800 dark:text-amber-200">
+            Legacy Studio Record: <strong>{studioName}</strong>
+            {mobile ? ` (${mobile})` : ''}. You can keep this legacy snapshot or select a registered studio above.
+          </div>
+        ) : mergedStudios.length === 0 ? (
+          <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3 text-xs text-amber-800 dark:text-amber-200">
+            No registered studios yet. Click &ldquo;Register New Studio&rdquo; above to add your first partner studio.
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
@@ -1362,46 +1422,18 @@ export default function TransferOrderForm({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="sto-work-title" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              Order Title / Wedding Name (Optional)
-            </label>
-            <input
-              id="sto-work-title"
-              type="text"
-              placeholder="e.g. Sharma Wedding Multi-Day Coverage"
-              value={workTitle}
-              onChange={e => setWorkTitle(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-            />
-          </div>
-          <div>
-            <label htmlFor="sto-address" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              Studio Address / City
-            </label>
-            <input
-              id="sto-address"
-              type="text"
-              placeholder="e.g. Station Road, Fatehpur"
-              value={address}
-              onChange={e => setAddress(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-            />
-          </div>
-          <div>
-            <label htmlFor="sto-studio-notes" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
-              Studio Notes
-            </label>
-            <input
-              id="sto-studio-notes"
-              type="text"
-              placeholder="Partner studio note..."
-              value={studioNotes}
-              onChange={e => setStudioNotes(e.target.value)}
-              className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
-            />
-          </div>
+        <div>
+          <label htmlFor="sto-work-title" className="block text-slate-700 dark:text-slate-200 font-bold mb-1">
+            Order Title / Wedding Name (Optional)
+          </label>
+          <input
+            id="sto-work-title"
+            type="text"
+            placeholder="e.g. Sharma Wedding Multi-Day Coverage"
+            value={workTitle}
+            onChange={e => setWorkTitle(e.target.value)}
+            className="w-full p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl dark:text-white"
+          />
         </div>
       </div>
 
@@ -2061,7 +2093,7 @@ export default function TransferOrderForm({
 
         {activeStaff.length === 0 && (
           <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-200 font-medium">
-            No active team members added yet. Save this order now and assign crew later from Order Details or Team &amp; Crew.
+            No active operators added yet. Save this order now and add operators from the Operators tab inside Studio Transfer Orders.
           </div>
         )}
 
@@ -2094,13 +2126,27 @@ export default function TransferOrderForm({
               const selectedMember = staffMembers.find(s => s.id === row.staffId);
               const conflicts = findCrewScheduleConflicts(allCrewAssignments, {
                 staffId: row.staffId,
+                orderDocId: editingOrder?.id,
                 transferOrderDocId: editingOrder?.id,
                 workDate: row.workDate,
                 deadline: row.deadline,
                 shift: row.shift,
+                reportingTime: row.reportingTime,
                 startTime: row.startTime,
                 endTime: row.endTime
               });
+              const slotEval = selectedMember
+                ? evaluateOperatorForSlot(selectedMember, allCrewAssignments, {
+                    orderDocId: editingOrder?.id,
+                    workDate: row.workDate,
+                    deadline: row.deadline,
+                    shift: row.shift,
+                    reportingTime: row.reportingTime,
+                    startTime: row.startTime,
+                    endTime: row.endTime,
+                    requiredDesignation: row.designation
+                  })
+                : null;
 
               return (
                 <div
@@ -2120,13 +2166,17 @@ export default function TransferOrderForm({
                     </button>
                   </div>
 
-                  {conflicts.differentOrderConflicts.length > 0 && (
+                  {slotEval && (slotEval.category === 'busy' || slotEval.category === 'unavailable') && (
                     <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-[11px] text-amber-800 dark:text-amber-200 flex items-start gap-2">
                       <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
                       <div>
-                        <span className="font-bold">Schedule Overlap Warning:</span>{' '}
-                        {selectedMember?.fullName} already has {conflicts.differentOrderConflicts.length}{' '}
-                        overlapping assignment(s) ({conflicts.differentOrderConflicts[0]?.transferOrderId}).
+                        <span className="font-bold">Availability Warning ({slotEval.availability}):</span>{' '}
+                        {slotEval.conflictReasons.join(' • ')}
+                        {conflicts.differentOrderConflicts.length > 0 && (
+                          <span>
+                            {' '}({conflicts.differentOrderConflicts.map(c => getAssignmentOrderNumber(c)).join(', ')})
+                          </span>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2637,5 +2687,23 @@ export default function TransferOrderForm({
         </button>
       </div>
     </form>
+
+    {showRegisterStudioModal && (
+      <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div className="w-full max-w-4xl my-auto">
+          <StudioRegistrationForm
+            existingStudios={mergedStudios}
+            onCancel={() => setShowRegisterStudioModal(false)}
+            onSaved={async (createdStudio) => {
+              setExtraCreatedStudios(prev => [createdStudio, ...prev]);
+              handleSelectStudio(createdStudio.id, createdStudio);
+              setShowRegisterStudioModal(false);
+              await onStudioCreated?.(createdStudio);
+            }}
+          />
+        </div>
+      </div>
+    )}
+    </>
   );
 }

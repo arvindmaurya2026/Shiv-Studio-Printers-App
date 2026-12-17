@@ -96,14 +96,28 @@ service cloud.firestore {
           'studioCode', 'studioName', 'contactPerson', 'mobile', 'address', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'studioCode', 'studioName', 'contactPerson', 'mobile', 'address', 'notes', 'createdAt', 'updatedAt'
+          'studioCode', 'studioName', 'ownerName', 'contactPerson', 'mobile', 'whatsapp',
+          'email', 'studioType', 'gstNo', 'address', 'city', 'district', 'state', 'pinCode',
+          'notes', 'internalRemarks', 'registrationDate', 'status', 'createdAt', 'updatedAt'
         ]) &&
         data.studioCode is string && data.studioCode.size() >= 1 && data.studioCode.size() <= 40 &&
         data.studioName is string && data.studioName.size() >= 1 && data.studioName.size() <= 200 &&
+        isOptStr(data, 'ownerName', 150) &&
         data.contactPerson is string && data.contactPerson.size() <= 150 &&
         data.mobile is string && data.mobile.size() <= 30 &&
+        isOptStr(data, 'whatsapp', 30) &&
+        isOptStr(data, 'email', 200) &&
+        isOptStr(data, 'studioType', 100) &&
+        isOptStr(data, 'gstNo', 50) &&
         data.address is string && data.address.size() <= 500 &&
-        isOptStr(data, 'notes', 1000) &&
+        isOptStr(data, 'city', 120) &&
+        isOptStr(data, 'district', 120) &&
+        isOptStr(data, 'state', 120) &&
+        isOptStr(data, 'pinCode', 20) &&
+        isOptStr(data, 'notes', 1500) &&
+        isOptStr(data, 'internalRemarks', 1500) &&
+        isOptStr(data, 'registrationDate', 32) &&
+        (!('status' in data) || data.status in ['Active', 'Inactive']) &&
         data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
         data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
     }
@@ -316,14 +330,19 @@ service cloud.firestore {
       return val in ['Fixed Salary', 'Per Event', 'Per Day', 'Per Work'];
     }
 
+    function isValidAvailabilityStatus(val) {
+      return val in ['Available', 'Unavailable', 'On Leave'];
+    }
+
     function isValidStaffMember(data) {
       return data.keys().hasAll([
           'staffCode', 'fullName', 'mobile', 'primaryDesignation', 'additionalSkills',
           'status', 'joiningDate', 'paymentType', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'staffCode', 'fullName', 'mobile', 'photoDataUrl', 'primaryDesignation', 'additionalSkills',
-          'status', 'joiningDate', 'paymentType', 'paymentRate', 'notes', 'adminRemarks',
+          'staffCode', 'fullName', 'mobile', 'photoDataUrl', 'primaryDesignation', 'designations',
+          'additionalSkills', 'status', 'availabilityStatus', 'unavailableReason', 'unavailableFrom', 'unavailableTo',
+          'joiningDate', 'paymentType', 'paymentRate', 'notes', 'adminRemarks',
           'loginEmail', 'authUid', 'canViewOwnPayments', 'createdAt', 'updatedAt'
         ]) &&
         data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 40 &&
@@ -331,9 +350,17 @@ service cloud.firestore {
         data.mobile is string && data.mobile.size() >= 1 && data.mobile.size() <= 30 &&
         isOptStr(data, 'photoDataUrl', 200000) &&
         data.primaryDesignation is string && data.primaryDesignation.size() >= 1 && data.primaryDesignation.size() <= 120 &&
+        (!('designations' in data) || (
+          data.designations is list && data.designations.size() <= 25 &&
+          (data.designations.size() == 0 || data.designations[0] is string)
+        )) &&
         data.additionalSkills is list && data.additionalSkills.size() <= 30 &&
         (data.additionalSkills.size() == 0 || data.additionalSkills[0] is string) &&
         data.status in ['Active', 'Inactive'] &&
+        (!('availabilityStatus' in data) || isValidAvailabilityStatus(data.availabilityStatus)) &&
+        isOptStr(data, 'unavailableReason', 300) &&
+        isOptStr(data, 'unavailableFrom', 32) &&
+        isOptStr(data, 'unavailableTo', 32) &&
         data.joiningDate is string && data.joiningDate.size() >= 1 && data.joiningDate.size() <= 32 &&
         isValidStaffPaymentType(data.paymentType) &&
         isOptNum(data, 'paymentRate') &&
@@ -386,25 +413,42 @@ service cloud.firestore {
       return val in ['Per Event', 'Per Day', 'Per Work', 'Custom Amount'];
     }
 
+    function isValidAssignmentOrderType(val) {
+      return val in ['transfer', 'booking', 'other'];
+    }
+
     function isValidCrewAssignment(data) {
       return data.keys().hasAll([
-          'assignmentCode', 'transferOrderDocId', 'transferOrderId', 'studioName', 'orderWorkTitle',
+          'assignmentCode', 'studioName', 'orderWorkTitle',
           'staffId', 'staffName', 'designation', 'workType', 'specificTask',
           'assignedDate', 'status', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'assignmentCode', 'transferOrderDocId', 'transferOrderId',
+          'assignmentCode', 'orderType', 'orderDocId', 'orderNumber', 'customerName',
+          'transferOrderDocId', 'transferOrderId',
           'workRequirementId', 'eventId', 'eventName',
           'studioName', 'orderWorkTitle',
           'staffId', 'staffCode', 'staffName', 'staffMobile', 'designation', 'workType', 'specificTask',
           'assignedDate', 'workDate', 'shift', 'reportingTime', 'startTime', 'endTime', 'workLocation', 'deadline',
           'specialInstructions', 'status', 'staffRemarks',
           'chargeType', 'agreedCharge', 'paidCharge', 'remainingCharge',
+          'initialOperatorId', 'initialOperatorCode', 'initialOperatorName', 'initialAssignedAt',
+          'previousOperatorId', 'previousOperatorName', 'previousStatus',
+          'replacedAt', 'replacementReason', 'replacedBy', 'replacementCount',
+          'conflictOverridden', 'conflictOverrideNote',
           'createdAt', 'updatedAt'
         ]) &&
         data.assignmentCode is string && data.assignmentCode.size() >= 3 && data.assignmentCode.size() <= 50 &&
-        isValidId(data.transferOrderDocId) &&
-        data.transferOrderId is string && data.transferOrderId.size() >= 3 && data.transferOrderId.size() <= 50 &&
+        (!('orderType' in data) || isValidAssignmentOrderType(data.orderType)) &&
+        (!('orderDocId' in data) || isValidId(data.orderDocId)) &&
+        isOptStr(data, 'orderNumber', 50) &&
+        isOptStr(data, 'customerName', 200) &&
+        (!('transferOrderDocId' in data) || isValidId(data.transferOrderDocId)) &&
+        isOptStr(data, 'transferOrderId', 50) &&
+        (
+          ('transferOrderDocId' in data && 'transferOrderId' in data) ||
+          ('orderDocId' in data && 'orderNumber' in data)
+        ) &&
         isOptStr(data, 'workRequirementId', 128) &&
         isOptStr(data, 'eventId', 128) &&
         isOptStr(data, 'eventName', 160) &&
@@ -432,8 +476,60 @@ service cloud.firestore {
         isOptNum(data, 'agreedCharge') &&
         isOptNum(data, 'paidCharge') &&
         isOptNum(data, 'remainingCharge') &&
+        isOptStr(data, 'initialOperatorId', 128) &&
+        isOptStr(data, 'initialOperatorCode', 40) &&
+        isOptStr(data, 'initialOperatorName', 160) &&
+        isOptStr(data, 'initialAssignedAt', 64) &&
+        isOptStr(data, 'previousOperatorId', 128) &&
+        isOptStr(data, 'previousOperatorName', 160) &&
+        (!('previousStatus' in data) || isValidCrewAssignmentStatus(data.previousStatus)) &&
+        isOptStr(data, 'replacedAt', 64) &&
+        isOptStr(data, 'replacementReason', 500) &&
+        isOptStr(data, 'replacedBy', 200) &&
+        isOptNum(data, 'replacementCount') &&
+        isOptBool(data, 'conflictOverridden') &&
+        isOptStr(data, 'conflictOverrideNote', 500) &&
         data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
         data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidOperatorReplacementLog(data) {
+      return data.keys().hasAll([
+          'logCode', 'assignmentId', 'assignmentCode', 'orderType', 'orderDocId', 'orderNumber',
+          'customerOrStudioName', 'workTitle', 'designation',
+          'previousOperatorId', 'previousOperatorName', 'newOperatorId', 'newOperatorName',
+          'previousStatus', 'newStatus', 'replacementReason', 'replacedBy', 'replacedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'logCode', 'assignmentId', 'assignmentCode', 'orderType', 'orderDocId', 'orderNumber',
+          'customerOrStudioName', 'workTitle', 'workDate', 'reportingTime', 'designation',
+          'previousOperatorId', 'previousOperatorCode', 'previousOperatorName',
+          'newOperatorId', 'newOperatorCode', 'newOperatorName',
+          'previousStatus', 'newStatus', 'replacementReason', 'replacedBy', 'replacedAt', 'conflictOverridden'
+        ]) &&
+        data.logCode is string && data.logCode.size() >= 3 && data.logCode.size() <= 50 &&
+        isValidId(data.assignmentId) &&
+        data.assignmentCode is string && data.assignmentCode.size() >= 3 && data.assignmentCode.size() <= 50 &&
+        isValidAssignmentOrderType(data.orderType) &&
+        isValidId(data.orderDocId) &&
+        data.orderNumber is string && data.orderNumber.size() >= 2 && data.orderNumber.size() <= 50 &&
+        data.customerOrStudioName is string && data.customerOrStudioName.size() >= 1 && data.customerOrStudioName.size() <= 200 &&
+        data.workTitle is string && data.workTitle.size() >= 1 && data.workTitle.size() <= 200 &&
+        isOptStr(data, 'workDate', 32) &&
+        isOptStr(data, 'reportingTime', 30) &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 120 &&
+        isValidId(data.previousOperatorId) &&
+        isOptStr(data, 'previousOperatorCode', 40) &&
+        data.previousOperatorName is string && data.previousOperatorName.size() >= 1 && data.previousOperatorName.size() <= 160 &&
+        isValidId(data.newOperatorId) &&
+        isOptStr(data, 'newOperatorCode', 40) &&
+        data.newOperatorName is string && data.newOperatorName.size() >= 1 && data.newOperatorName.size() <= 160 &&
+        isValidCrewAssignmentStatus(data.previousStatus) &&
+        isValidCrewAssignmentStatus(data.newStatus) &&
+        data.replacementReason is string && data.replacementReason.size() >= 1 && data.replacementReason.size() <= 500 &&
+        data.replacedBy is string && data.replacedBy.size() >= 1 && data.replacedBy.size() <= 200 &&
+        data.replacedAt is string && data.replacedAt.size() >= 1 && data.replacedAt.size() <= 64 &&
+        isOptBool(data, 'conflictOverridden');
     }
 
     function isValidStaffPaymentChargeType(val) {
@@ -510,7 +606,9 @@ service cloud.firestore {
         incoming().studioCode == existing().studioCode &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'studioName', 'contactPerson', 'mobile', 'address', 'notes', 'updatedAt'
+          'studioName', 'ownerName', 'contactPerson', 'mobile', 'whatsapp',
+          'email', 'studioType', 'gstNo', 'address', 'city', 'district', 'state', 'pinCode',
+          'notes', 'internalRemarks', 'registrationDate', 'status', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(studioId);
     }
@@ -624,8 +722,22 @@ service cloud.firestore {
       allow list: if isAdmin() || (isActiveStaff() && resource.data.staffId == myStaffId());
       allow get: if isValidId(assignmentId) && (isAdmin() || (isActiveStaff() && resource.data.staffId == myStaffId()));
       allow create: if isAdmin() && isValidId(assignmentId) && isValidCrewAssignment(incoming()) &&
-        exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId)) &&
-        exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId));
+        exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId)) && (
+          (
+            (!('orderType' in incoming()) || incoming().orderType == 'transfer') &&
+            'transferOrderDocId' in incoming() &&
+            exists(/databases/$(database)/documents/transferOrders/$(incoming().transferOrderDocId))
+          ) || (
+            'orderType' in incoming() &&
+            incoming().orderType == 'booking' &&
+            'orderDocId' in incoming() &&
+            exists(/databases/$(database)/documents/orders/$(incoming().orderDocId))
+          ) || (
+            'orderType' in incoming() &&
+            incoming().orderType == 'other' &&
+            'orderDocId' in incoming()
+          )
+        );
       allow update: if isValidId(assignmentId) && isValidCrewAssignment(incoming()) &&
         incoming().assignmentCode == existing().assignmentCode &&
         incoming().createdAt == existing().createdAt && (
@@ -633,11 +745,20 @@ service cloud.firestore {
             isActiveStaff() &&
             existing().staffId == myStaffId() &&
             incoming().staffId == existing().staffId &&
-            incoming().transferOrderDocId == existing().transferOrderDocId &&
+            (!('orderDocId' in existing()) || incoming().orderDocId == existing().orderDocId) &&
+            (!('transferOrderDocId' in existing()) || incoming().transferOrderDocId == existing().transferOrderDocId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'staffRemarks', 'updatedAt'])
           )
         );
       allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    match /operatorReplacementLogs/{logId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() && isValidId(logId);
+      allow create: if isAdmin() && isValidId(logId) && isValidOperatorReplacementLog(incoming()) &&
+        exists(/databases/$(database)/documents/crewAssignments/$(incoming().assignmentId));
+      allow update, delete: if false;
     }
 
     match /staffPayments/{paymentId} {

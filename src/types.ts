@@ -314,14 +314,28 @@ export interface TransferOrderFileRef {
   addedAt: string;
 }
 
+export type ExternalStudioStatus = 'Active' | 'Inactive';
+
 export interface ExternalStudio {
   id: string;
   studioCode: string;
   studioName: string;
+  ownerName?: string;
   contactPerson: string;
   mobile: string;
+  whatsapp?: string;
+  email?: string;
+  studioType?: string;
+  gstNo?: string;
   address: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  pinCode?: string;
   notes?: string;
+  internalRemarks?: string;
+  registrationDate?: string;
+  status?: ExternalStudioStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -487,6 +501,14 @@ export interface StaffDesignation {
 
 export type StaffPaymentType = 'Fixed Salary' | 'Per Event' | 'Per Day' | 'Per Work';
 export type StaffStatus = 'Active' | 'Inactive';
+export type OperatorAvailabilityStatus = 'Available' | 'Unavailable' | 'On Leave';
+export type ComputedOperatorAvailability =
+  | 'Available'
+  | 'Assigned'
+  | 'Busy'
+  | 'Unavailable'
+  | 'On Leave'
+  | 'Inactive';
 
 export interface StaffMember {
   id: string;
@@ -495,8 +517,13 @@ export interface StaffMember {
   mobile: string;
   photoDataUrl?: string;
   primaryDesignation: string;
+  designations?: string[];
   additionalSkills: string[];
   status: StaffStatus;
+  availabilityStatus?: OperatorAvailabilityStatus;
+  unavailableReason?: string;
+  unavailableFrom?: string;
+  unavailableTo?: string;
   joiningDate: string;
   paymentType: StaffPaymentType;
   paymentRate?: number;
@@ -508,6 +535,8 @@ export interface StaffMember {
   createdAt: string;
   updatedAt: string;
 }
+
+export type AssignmentOrderType = 'transfer' | 'booking' | 'other';
 
 export type CrewAssignmentStatus =
   | 'Assigned'
@@ -522,8 +551,12 @@ export type CrewChargeType = 'Per Event' | 'Per Day' | 'Per Work' | 'Custom Amou
 export interface CrewAssignment {
   id: string;
   assignmentCode: string;
-  transferOrderDocId: string;
-  transferOrderId: string;
+  orderType?: AssignmentOrderType;
+  orderDocId?: string;
+  orderNumber?: string;
+  customerName?: string;
+  transferOrderDocId?: string;
+  transferOrderId?: string;
   workRequirementId?: string;
   eventId?: string;
   eventName?: string;
@@ -551,8 +584,48 @@ export interface CrewAssignment {
   agreedCharge?: number;
   paidCharge?: number;
   remainingCharge?: number;
+  initialOperatorId?: string;
+  initialOperatorCode?: string;
+  initialOperatorName?: string;
+  initialAssignedAt?: string;
+  previousOperatorId?: string;
+  previousOperatorName?: string;
+  previousStatus?: CrewAssignmentStatus;
+  replacedAt?: string;
+  replacementReason?: string;
+  replacedBy?: string;
+  replacementCount?: number;
+  conflictOverridden?: boolean;
+  conflictOverrideNote?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface OperatorReplacementLog {
+  id: string;
+  logCode: string;
+  assignmentId: string;
+  assignmentCode: string;
+  orderType: AssignmentOrderType;
+  orderDocId: string;
+  orderNumber: string;
+  customerOrStudioName: string;
+  workTitle: string;
+  workDate?: string;
+  reportingTime?: string;
+  designation: string;
+  previousOperatorId: string;
+  previousOperatorCode?: string;
+  previousOperatorName: string;
+  newOperatorId: string;
+  newOperatorCode?: string;
+  newOperatorName: string;
+  previousStatus: CrewAssignmentStatus;
+  newStatus: CrewAssignmentStatus;
+  replacementReason: string;
+  replacedBy: string;
+  replacedAt: string;
+  conflictOverridden?: boolean;
 }
 
 export type StaffPaymentChargeType =

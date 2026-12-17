@@ -18,6 +18,7 @@ import {
   StaffDesignation,
   StaffMember,
   CrewAssignment,
+  OperatorReplacementLog,
   StaffPayment,
   StaffUserLink,
   TransferServiceItem,
@@ -44,7 +45,7 @@ import {
   getStaffDesignations,
   getStaffMembers,
   getCrewAssignments,
-  getStaffPayments,
+  getOperatorReplacementLogs,
   getMyStaffProfile,
   getMyCrewAssignments,
   getMyStaffPayments,
@@ -70,7 +71,6 @@ import QuotationList from './components/QuotationList';
 import PaymentCollection from './components/PaymentCollection';
 import QuickSalePage from './components/QuickSalePage';
 import StudioTransferOrdersPage from './components/StudioTransferOrdersPage';
-import TeamCrewPage from './components/crew/TeamCrewPage';
 import StaffPortalView from './components/crew/StaffPortalView';
 
 import { Camera, Printer, Loader2, ShoppingCart, Wallet, ShieldAlert, LogOut } from 'lucide-react';
@@ -99,7 +99,7 @@ export default function App() {
   const [staffDesignations, setStaffDesignations] = useState<StaffDesignation[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [crewAssignments, setCrewAssignments] = useState<CrewAssignment[]>([]);
-  const [staffPayments, setStaffPayments] = useState<StaffPayment[]>([]);
+  const [operatorReplacementLogs, setOperatorReplacementLogs] = useState<OperatorReplacementLog[]>([]);
   const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
 
   // RBAC & Staff Portal States
@@ -112,7 +112,10 @@ export default function App() {
 
   // App Navigation States
   const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [darkMode, setDarkMode] = useState<boolean>(true);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('shiv_studio_theme') === 'dark';
+  });
 
   // Form Panel Toggles
   const [showOrderForm, setShowOrderForm] = useState(false);
@@ -198,7 +201,7 @@ export default function App() {
         fetchedDesignations,
         fetchedStaffMembers,
         fetchedCrewAssignments,
-        fetchedStaffPayments
+        fetchedReplacementLogs
       ] = await Promise.all([
         getCustomers(),
         getOrders(),
@@ -219,7 +222,7 @@ export default function App() {
         getStaffDesignations(),
         getStaffMembers(),
         getCrewAssignments(),
-        getStaffPayments()
+        getOperatorReplacementLogs()
       ]);
 
       setCustomers(fetchedCustomers);
@@ -241,7 +244,7 @@ export default function App() {
       setStaffDesignations(fetchedDesignations);
       setStaffMembers(fetchedStaffMembers);
       setCrewAssignments(fetchedCrewAssignments);
-      setStaffPayments(fetchedStaffPayments);
+      setOperatorReplacementLogs(fetchedReplacementLogs);
     } catch (e: any) {
       console.error('Error fetching data: ', e);
       if (e?.message && sessionRole === null) {
@@ -265,14 +268,19 @@ export default function App() {
     } else {
       document.documentElement.classList.remove('dark');
     }
+    try {
+      window.localStorage.setItem('shiv_studio_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore storage quota/privacy errors
+    }
   }, [darkMode]);
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white font-semibold">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-slate-800 dark:text-white font-semibold transition-colors">
         <div className="text-center space-y-4">
           <Loader2 className="h-10 w-10 text-amber-500 animate-spin mx-auto" />
-          <p className="text-xs uppercase tracking-widest text-slate-400">Verifying Credentials...</p>
+          <p className="text-xs uppercase tracking-widest text-slate-500 dark:text-slate-400">Verifying Credentials...</p>
         </div>
       </div>
     );
@@ -308,13 +316,13 @@ export default function App() {
 
   if (sessionRole === 'unauthorized') {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-          <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4 transition-colors">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/15 text-rose-500 dark:text-rose-400 flex items-center justify-center">
             <ShieldAlert className="h-6 w-6" />
           </div>
-          <h2 className="text-lg font-black text-white">Access Restricted</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">Access Restricted</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             {sessionErrorReason ||
               'This account is not authorized for Shiv Studio & Printers. Please contact Studio Admin.'}
           </p>
@@ -484,6 +492,11 @@ export default function App() {
           {!showOrderForm && !viewingInvoice && ordersSubTab === 'list' && (
             <OrderList 
               orders={orders}
+              staffMembers={staffMembers}
+              designations={staffDesignations}
+              crewAssignments={crewAssignments}
+              operatorReplacementLogs={operatorReplacementLogs}
+              adminEmail={user?.email || 'Admin'}
               onNewOrder={() => {
                 setEditingOrder(null);
                 setShowOrderForm(true);
@@ -531,28 +544,14 @@ export default function App() {
           designations={staffDesignations}
           staffMembers={staffMembers}
           crewAssignments={crewAssignments}
+          operatorReplacementLogs={operatorReplacementLogs}
+          adminEmail={user?.email || 'Admin'}
           transferServiceCatalog={transferServiceCatalog}
           transferOrderEvents={transferOrderEvents}
           transferWorkRequirements={transferWorkRequirements}
           initialSelectedOrderId={pendingTransferOrderId}
           onClearInitialOrder={() => setPendingTransferOrderId(null)}
           onRefresh={fetchAllData}
-        />
-      )}
-
-      {/* 3C. TEAM & CREW MANAGEMENT VIEW */}
-      {activeTab === 'teamCrew' && (
-        <TeamCrewPage
-          designations={staffDesignations}
-          staffMembers={staffMembers}
-          crewAssignments={crewAssignments}
-          staffPayments={staffPayments}
-          transferOrders={transferOrders}
-          onRefresh={fetchAllData}
-          onOpenTransferOrder={(orderDocId) => {
-            setPendingTransferOrderId(orderDocId);
-            setActiveTab('transferOrders');
-          }}
         />
       )}
 

@@ -140,10 +140,22 @@
       "properties": {
         "studioCode": { "type": "string", "maxLength": 40 },
         "studioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ownerName": { "type": "string", "maxLength": 150 },
         "contactPerson": { "type": "string", "maxLength": 150 },
         "mobile": { "type": "string", "maxLength": 30 },
+        "whatsapp": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 200 },
+        "studioType": { "type": "string", "maxLength": 100 },
+        "gstNo": { "type": "string", "maxLength": 50 },
         "address": { "type": "string", "maxLength": 500 },
-        "notes": { "type": "string", "maxLength": 1000 },
+        "city": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 120 },
+        "pinCode": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "internalRemarks": { "type": "string", "maxLength": 1500 },
+        "registrationDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
         "createdAt": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
@@ -375,8 +387,13 @@
         "mobile": { "type": "string", "minLength": 1, "maxLength": 30 },
         "photoDataUrl": { "type": "string", "maxLength": 200000 },
         "primaryDesignation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "designations": { "type": "array" },
         "additionalSkills": { "type": "array" },
         "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "availabilityStatus": { "type": "string", "enum": ["Available", "Unavailable", "On Leave"] },
+        "unavailableReason": { "type": "string", "maxLength": 300 },
+        "unavailableFrom": { "type": "string", "maxLength": 32 },
+        "unavailableTo": { "type": "string", "maxLength": 32 },
         "joiningDate": { "type": "string", "maxLength": 32 },
         "paymentType": { "type": "string", "enum": ["Fixed Salary", "Per Event", "Per Day", "Per Work"] },
         "paymentRate": { "type": "number" },
@@ -444,12 +461,16 @@
     },
     "CrewAssignment": {
       "title": "CrewAssignment",
-      "description": "Individual crew responsibility/task assignment linked to a Studio Transfer Order and StaffMember.",
+      "description": "Individual operator assignment linked to a Studio Transfer Order or Regular Booking and StaffMember.",
       "type": "object",
       "properties": {
         "assignmentCode": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "orderType": { "type": "string", "enum": ["transfer", "booking", "other"] },
+        "orderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "customerName": { "type": "string", "maxLength": 200 },
         "transferOrderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "transferOrderId": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "transferOrderId": { "type": "string", "minLength": 2, "maxLength": 50 },
         "workRequirementId": { "type": "string", "maxLength": 128 },
         "eventId": { "type": "string", "maxLength": 128 },
         "eventName": { "type": "string", "maxLength": 160 },
@@ -480,13 +501,27 @@
         "agreedCharge": { "type": "number" },
         "paidCharge": { "type": "number" },
         "remainingCharge": { "type": "number" },
+        "initialOperatorId": { "type": "string", "maxLength": 128 },
+        "initialOperatorCode": { "type": "string", "maxLength": 40 },
+        "initialOperatorName": { "type": "string", "maxLength": 160 },
+        "initialAssignedAt": { "type": "string", "maxLength": 64 },
+        "previousOperatorId": { "type": "string", "maxLength": 128 },
+        "previousOperatorName": { "type": "string", "maxLength": 160 },
+        "previousStatus": {
+          "type": "string",
+          "enum": ["Assigned", "Accepted", "In Progress", "Completed", "Revision Required", "Cancelled"]
+        },
+        "replacedAt": { "type": "string", "maxLength": 64 },
+        "replacementReason": { "type": "string", "maxLength": 500 },
+        "replacedBy": { "type": "string", "maxLength": 200 },
+        "replacementCount": { "type": "number" },
+        "conflictOverridden": { "type": "boolean" },
+        "conflictOverrideNote": { "type": "string", "maxLength": 500 },
         "createdAt": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": [
         "assignmentCode",
-        "transferOrderDocId",
-        "transferOrderId",
         "studioName",
         "orderWorkTitle",
         "staffId",
@@ -498,6 +533,62 @@
         "status",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "OperatorReplacementLog": {
+      "title": "OperatorReplacementLog",
+      "description": "Immutable audit trail for emergency operator replacements across transfer orders and regular bookings.",
+      "type": "object",
+      "properties": {
+        "logCode": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentCode": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "orderType": { "type": "string", "enum": ["transfer", "booking", "other"] },
+        "orderDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "customerOrStudioName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "workTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "workDate": { "type": "string", "maxLength": 32 },
+        "reportingTime": { "type": "string", "maxLength": 30 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "previousOperatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "previousOperatorCode": { "type": "string", "maxLength": 40 },
+        "previousOperatorName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "newOperatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "newOperatorCode": { "type": "string", "maxLength": 40 },
+        "newOperatorName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "previousStatus": {
+          "type": "string",
+          "enum": ["Assigned", "Accepted", "In Progress", "Completed", "Revision Required", "Cancelled"]
+        },
+        "newStatus": {
+          "type": "string",
+          "enum": ["Assigned", "Accepted", "In Progress", "Completed", "Revision Required", "Cancelled"]
+        },
+        "replacementReason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "replacedBy": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "replacedAt": { "type": "string", "maxLength": 64 },
+        "conflictOverridden": { "type": "boolean" }
+      },
+      "required": [
+        "logCode",
+        "assignmentId",
+        "assignmentCode",
+        "orderType",
+        "orderDocId",
+        "orderNumber",
+        "customerOrStudioName",
+        "workTitle",
+        "designation",
+        "previousOperatorId",
+        "previousOperatorName",
+        "newOperatorId",
+        "newOperatorName",
+        "previousStatus",
+        "newStatus",
+        "replacementReason",
+        "replacedBy",
+        "replacedAt"
       ]
     },
     "StaffPayment": {
@@ -616,7 +707,11 @@
     },
     "/crewAssignments/{assignmentId}": {
       "schema": { "$ref": "#/entities/CrewAssignment" },
-      "description": "Individual crew assignments linked to Studio Transfer Orders."
+      "description": "Individual operator assignments linked to Studio Transfer Orders and Regular Bookings."
+    },
+    "/operatorReplacementLogs/{logId}": {
+      "schema": { "$ref": "#/entities/OperatorReplacementLog" },
+      "description": "Immutable replacement history logs for emergency operator replacements."
     },
     "/staffPayments/{paymentId}": {
       "schema": { "$ref": "#/entities/StaffPayment" },

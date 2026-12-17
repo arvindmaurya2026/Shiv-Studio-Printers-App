@@ -26,6 +26,7 @@ import {
 import {
   addCrewAssignment,
   findCrewScheduleConflicts,
+  getAssignmentOrderNumber,
   recordStaffPayment,
   updateCrewAssignment
 } from '../../dbService';
@@ -485,7 +486,7 @@ export function CrewAssignmentModal({
             <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
               {conflictReport.differentOrderConflicts.map(c => (
                 <li key={c.id}>
-                  <span className="font-bold">{c.transferOrderId}</span> ({c.studioName}) —{' '}
+                  <span className="font-bold">{getAssignmentOrderNumber(c)}</span> ({c.customerName || c.studioName}) —{' '}
                   {c.designation}: {c.specificTask}
                   {c.shift ? ` [${c.shift}]` : ''}
                   {c.reportingTime ? ` @ ${c.reportingTime}` : ''}
@@ -1015,7 +1016,7 @@ export function StaffPaymentModal({
                 <option value="">General / Salary Payment (No specific task)</option>
                 {staffAssignments.map(a => (
                   <option key={a.id} value={a.id}>
-                    {a.transferOrderId} • {a.designation}: {a.specificTask}
+                    {getAssignmentOrderNumber(a)} • {a.designation}: {a.specificTask}
                     {a.agreedCharge ? ` (Rem: ₹${(a.remainingCharge ?? a.agreedCharge).toLocaleString('en-IN')})` : ''}
                   </option>
                 ))}

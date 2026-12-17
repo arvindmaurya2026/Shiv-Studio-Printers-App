@@ -26,7 +26,7 @@ import {
   StaffMember,
   StaffPayment
 } from '../../types';
-import { updateCrewAssignmentStatus } from '../../dbService';
+import { getAssignmentOrderNumber, updateCrewAssignmentStatus } from '../../dbService';
 import { getAssignmentStatusClass } from './CrewShared';
 
 interface StaffPortalViewProps {
@@ -338,14 +338,14 @@ export default function StaffPortalView({
                             {a.assignmentCode}
                           </span>
                           <span className="text-[11px] font-bold text-slate-400">
-                            • {a.transferOrderId}
+                            • {getAssignmentOrderNumber(a) || 'Order'}
                           </span>
                         </div>
                         <h3 className="text-sm font-black text-slate-900 dark:text-white mt-0.5 break-words">
                           {a.designation} — {a.specificTask}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
-                          {a.studioName} • {a.orderWorkTitle} ({a.workType})
+                          {a.customerName || a.studioName} • {a.orderWorkTitle} ({a.workType})
                         </p>
                       </div>
                       <span
